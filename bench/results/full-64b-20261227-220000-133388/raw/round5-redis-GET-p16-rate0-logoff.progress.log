@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   1 secs]  3 threads 17 conns:      389623 ops,  389399 (avg:  389399) ops/sec, 38.95MB/sec (avg: 38.95MB/sec),  2.08 (avg:  2.08) msec latency[RUN #1 20%,   2 secs]  3 threads 17 conns:      976832 ops,  587095 (avg:  488228) ops/sec, 58.73MB/sec (avg: 48.84MB/sec),  1.38 (avg:  1.66) msec latency[RUN #1 30%,   3 secs]  3 threads 17 conns:     1539754 ops,  562772 (avg:  513074) ops/sec, 56.29MB/sec (avg: 51.32MB/sec),  1.44 (avg:  1.58) msec latency[RUN #1 40%,   4 secs]  3 threads 17 conns:     2146752 ops,  606765 (avg:  536497) ops/sec, 60.69MB/sec (avg: 53.67MB/sec),  1.34 (avg:  1.51) msec latency[RUN #1 50%,   4 secs]  3 threads 17 conns:     2698432 ops,  553714 (avg:  539930) ops/sec, 55.39MB/sec (avg: 54.01MB/sec), 6354.23 (avg: 1300.29) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:     3261680 ops,  562583 (avg:  543710) ops/sec, 56.27MB/sec (avg: 54.39MB/sec),  1.44 (avg: 1076.00) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:     3747344 ops,  485550 (avg:  535399) ops/sec, 48.57MB/sec (avg: 53.56MB/sec),  1.68 (avg: 936.76) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:     4325456 ops,  577701 (avg:  540690) ops/sec, 57.79MB/sec (avg: 54.09MB/sec),  1.41 (avg: 811.75) msec latency[RUN #1 90%,   9 secs]  3 threads 17 conns:     4920800 ops,  595236 (avg:  546752) ops/sec, 59.54MB/sec (avg: 54.69MB/sec),  1.36 (avg: 713.70) msec latency[RUN #1 100%,  10 secs]  3 threads 17 conns:     5402832 ops,  481851 (avg:  540260) ops/sec, 48.20MB/sec (avg: 54.04MB/sec),  1.68 (avg: 650.18) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:     5403264 ops,  481851 (avg:  540263) ops/sec, 48.20MB/sec (avg: 54.04MB/sec),  1.68 (avg: 650.13) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   13.091s  (user 8.553s, sys 4.538s)
+  Wall time:        10.003s
+  Cores used:       1.309   (avg 43.6% across 3 worker threads)
+  Peak utilization: 144.7%

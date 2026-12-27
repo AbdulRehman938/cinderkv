@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   0 secs]  3 threads 17 conns:      269680 ops,  269755 (avg:  269755) ops/sec, 28.27MB/sec (avg: 28.27MB/sec),  3.01 (avg:  3.01) msec latency[RUN #1 20%,   1 secs]  3 threads 17 conns:      629184 ops,  359414 (avg:  314596) ops/sec, 37.67MB/sec (avg: 32.97MB/sec),  2.26 (avg:  2.58) msec latency[RUN #1 30%,   3 secs]  3 threads 17 conns:      927296 ops,  298047 (avg:  309079) ops/sec, 31.24MB/sec (avg: 32.39MB/sec),  2.73 (avg:  2.63) msec latency[RUN #1 40%,   3 secs]  3 threads 17 conns:     1303792 ops,  377345 (avg:  326116) ops/sec, 39.55MB/sec (avg: 34.18MB/sec),  2.16 (avg:  2.49) msec latency[RUN #1 50%,   4 secs]  3 threads 17 conns:     1692000 ops,  388069 (avg:  338515) ops/sec, 40.67MB/sec (avg: 35.48MB/sec),  2.10 (avg:  2.40) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:     2028192 ops,  336058 (avg:  338105) ops/sec, 35.22MB/sec (avg: 35.43MB/sec),  2.42 (avg:  2.41) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:     2401888 ops,  373644 (avg:  343184) ops/sec, 39.16MB/sec (avg: 35.97MB/sec),  2.18 (avg:  2.37) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:     2701136 ops,  299195 (avg:  337684) ops/sec, 31.35MB/sec (avg: 35.39MB/sec),  2.71 (avg:  2.41) msec latency[RUN #1 90%,   8 secs]  3 threads 17 conns:     2994368 ops,  293179 (avg:  332737) ops/sec, 30.72MB/sec (avg: 34.87MB/sec),  2.78 (avg:  2.44) msec latency[RUN #1 100%,   9 secs]  3 threads 17 conns:     3333760 ops,  339213 (avg:  333385) ops/sec, 35.55MB/sec (avg: 34.94MB/sec),  2.40 (avg:  2.44) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:     3334544 ops,  339213 (avg:  333415) ops/sec, 35.55MB/sec (avg: 34.94MB/sec),  2.40 (avg:  2.44) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   8.841s  (user 5.896s, sys 2.945s)
+  Wall time:        10.003s
+  Cores used:       0.884   (avg 29.4% across 3 worker threads)
+  Peak utilization: 99.2%

@@ -1,0 +1,14 @@
+# Server
+server_name:CinderKV
+server_version:0.1.0
+redis_mode:standalone
+process_id:1
+
+# Persistence
+loading:0
+
+# Replication
+role:master
+
+# Keyspace
+db0:keys=1000000,expires=0,avg_ttl=0

@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   0 secs]  3 threads 17 conns:        7655 ops,    7656 (avg:    7656) ops/sec, 821.69KB/sec (avg: 821.69KB/sec),  6.62 (avg:  6.62) msec latency[RUN #1 20%,   2 secs]  3 threads 17 conns:       15277 ops,    7620 (avg:    7638) ops/sec, 817.65KB/sec (avg: 819.67KB/sec),  6.69 (avg:  6.66) msec latency[RUN #1 30%,   3 secs]  3 threads 17 conns:       23050 ops,    7770 (avg:    7682) ops/sec, 833.95KB/sec (avg: 824.43KB/sec),  6.57 (avg:  6.63) msec latency[RUN #1 40%,   4 secs]  3 threads 17 conns:       30099 ops,    7046 (avg:    7523) ops/sec, 756.21KB/sec (avg: 807.37KB/sec),  7.20 (avg:  6.76) msec latency[RUN #1 50%,   5 secs]  3 threads 17 conns:       36312 ops,    6210 (avg:    7260) ops/sec, 666.50KB/sec (avg: 779.19KB/sec),  8.24 (avg:  7.01) msec latency[RUN #1 60%,   6 secs]  3 threads 17 conns:       44143 ops,    7828 (avg:    7355) ops/sec, 840.07KB/sec (avg: 789.34KB/sec),  6.51 (avg:  6.93) msec latency[RUN #1 70%,   7 secs]  3 threads 17 conns:       51885 ops,    7740 (avg:    7410) ops/sec, 830.63KB/sec (avg: 795.24KB/sec),  6.60 (avg:  6.88) msec latency[RUN #1 80%,   8 secs]  3 threads 17 conns:       57495 ops,    5608 (avg:    7185) ops/sec, 601.89KB/sec (avg: 771.07KB/sec),  9.07 (avg:  7.09) msec latency[RUN #1 90%,   9 secs]  3 threads 17 conns:       64865 ops,    7366 (avg:    7205) ops/sec, 790.48KB/sec (avg: 773.23KB/sec),  6.92 (avg:  7.07) msec latency[RUN #1 100%,  10 secs]  3 threads 17 conns:       72603 ops,    7735 (avg:    7258) ops/sec, 830.17KB/sec (avg: 778.92KB/sec),  6.59 (avg:  7.02) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:       72654 ops,    7735 (avg:    7259) ops/sec, 830.17KB/sec (avg: 779.08KB/sec),  6.59 (avg:  7.02) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   1.885s  (user 0.857s, sys 1.028s)
+  Wall time:        10.014s
+  Cores used:       0.188   (avg 6.2% across 3 worker threads)
+  Peak utilization: 23.9%

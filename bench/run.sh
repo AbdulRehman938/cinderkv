@@ -61,7 +61,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --smoke) MODE=smoke; ROUNDS=1; LOG_ROUNDS=1; TEST_SECONDS=4; KEYS=100000 ;;
     --value-size)
-      # Only 64 and 1024 are allowed, so results stay comparable with the plan.
+      # Only 64 and 1024 are allowed, so results stay comparable.
       case "${2:-}" in
         64|1024) VALUE_SIZE=$2; shift ;;
         *) echo "--value-size needs 64 or 1024" >&2; exit 2 ;;

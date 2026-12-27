@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   0 secs]  3 threads 17 conns:      259472 ops,  259624 (avg:  259624) ops/sec, 27.21MB/sec (avg: 27.21MB/sec), 2651.56 (avg: 2651.56) msec latency[RUN #1 20%,   1 secs]  3 threads 17 conns:      594256 ops,  334676 (avg:  297167) ops/sec, 35.07MB/sec (avg: 31.14MB/sec),  2.42 (avg: 1159.12) msec latency[RUN #1 30%,   2 secs]  3 threads 17 conns:      954751 ops,  360424 (avg:  318257) ops/sec, 37.77MB/sec (avg: 33.35MB/sec),  2.25 (avg: 722.31) msec latency[RUN #1 40%,   4 secs]  3 threads 17 conns:     1326560 ops,  371675 (avg:  331616) ops/sec, 38.95MB/sec (avg: 34.75MB/sec),  2.19 (avg: 520.48) msec latency[RUN #1 50%,   5 secs]  3 threads 17 conns:     1564864 ops,  238254 (avg:  312941) ops/sec, 24.97MB/sec (avg: 32.80MB/sec),  3.41 (avg: 441.73) msec latency[RUN #1 60%,   6 secs]  3 threads 17 conns:     1895200 ops,  330263 (avg:  315828) ops/sec, 34.61MB/sec (avg: 33.10MB/sec),  2.46 (avg: 365.17) msec latency[RUN #1 70%,   7 secs]  3 threads 17 conns:     2336000 ops,  440673 (avg:  333666) ops/sec, 46.18MB/sec (avg: 34.97MB/sec),  1.84 (avg: 296.61) msec latency[RUN #1 80%,   8 secs]  3 threads 17 conns:     2709648 ops,  373582 (avg:  338656) ops/sec, 39.15MB/sec (avg: 35.49MB/sec),  2.17 (avg: 256.01) msec latency[RUN #1 90%,   9 secs]  3 threads 17 conns:     3151408 ops,  441458 (avg:  350083) ops/sec, 46.26MB/sec (avg: 36.69MB/sec),  1.84 (avg: 220.38) msec latency[RUN #1 100%,   9 secs]  2 threads 17 conns:     3438624 ops,  441458 (avg:  343948) ops/sec, 46.26MB/sec (avg: 36.05MB/sec),  1.84 (avg: 202.21) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:     3443392 ops,  441458 (avg:  344302) ops/sec, 46.26MB/sec (avg: 36.08MB/sec),  1.84 (avg: 201.93) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   15.314s  (user 9.613s, sys 5.702s)
+  Wall time:        10.021s
+  Cores used:       1.528   (avg 50.9% across 3 worker threads)
+  Peak utilization: 159.4%

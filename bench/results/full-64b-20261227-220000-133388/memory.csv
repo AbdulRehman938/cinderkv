@@ -1,0 +1,16 @@
+round,server,rss_kib
+1,ours,90532
+1,redis,161528
+1,valkey,128412
+2,ours,90648
+2,redis,163584
+2,valkey,128460
+3,ours,90496
+3,redis,161348
+3,valkey,128364
+4,ours,90356
+4,redis,161520
+4,valkey,128324
+5,ours,90412
+5,redis,163672
+5,valkey,128380

@@ -1,0 +1,18 @@
+date:             2026-12-27T22:00:03+05:00
+mode:             full
+git commit:       721a278
+cpu:              Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz
+memory:           7.4Gi total, 5.4Gi available
+kernel:           6.18.58.1-microsoft-standard-WSL2
+docker:           29.8.1
+power plan:       Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)
+other containers: 0
+settings:         rounds=5 seconds=10 keys=1000000 value=64 pipelines=1 16
+fixed rate:       20400 requests/s in total, 400 per connection
+log on disk:      rounds=3 modes=everysec always
+cpus:             server=0 client=2,4,6, connections=51
+image:            cinderkv-bench:local cinderkv-bench@sha256:1d139a7d91820a4fe88d2b41ea2c22d9f99f6ded62a694b57ddb3b429e4ee6c4
+image:            redis:8.12.2 redis@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
+image:            valkey/valkey:9.2.2 valkey/valkey@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+image:            redislabs/memtier_benchmark:2.6.2 redislabs/memtier_benchmark@sha256:f7bf8bb665100443e5737a02cf0ce0566d731084aafd2fe76d5e3a38f3a95d7b
+power plan at end: Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)
