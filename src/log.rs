@@ -4,7 +4,7 @@
 //! `EXPIRE` as a moment in time, so replaying it never depends on the clock.
 //!
 //! ```text
-//! file:   "KVSTORE\n"  version: 4 bytes  checksum of these 12 bytes: 4 bytes
+//! file:   "CINDERKV"  version: 4 bytes  checksum of these 12 bytes: 4 bytes
 //!         then any number of records
 //! record: length of the effects  checksum of the length  checksum of the effects
 //!         (4 bytes each)         then the effects
@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use crate::db::Db;
 
-const MAGIC: &[u8; 8] = b"KVSTORE\n";
+const MAGIC: &[u8; 8] = b"CINDERKV";
 const VERSION: u32 = 1;
 const FILE_HEADER: usize = 16;
 const RECORD_HEADER: usize = 12;

@@ -32,6 +32,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cinderkv"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "memmap2",
+ "proptest",
+ "rustix",
+ "signal-hook",
+]
+
+[[package]]
 name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -75,17 +86,6 @@ dependencies = [
  "libc",
  "r-efi",
  "rand_core",
-]
-
-[[package]]
-name = "kv-server"
-version = "0.1.0"
-dependencies = [
- "crc32fast",
- "memmap2",
- "proptest",
- "rustix",
- "signal-hook",
 ]
 
 [[package]]

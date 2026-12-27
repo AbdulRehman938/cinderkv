@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use kv_server::table::Table;
+use cinderkv::table::Table;
 
 /// The tables under test, with the same simple interface.
 enum Map {

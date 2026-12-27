@@ -4,6 +4,7 @@ mod common;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use common::{Server, connect, encode, exchange, words};
@@ -157,12 +158,14 @@ fn bad_options_are_refused() {
         &["--port", "abc"],
         &["--port", "65536"],
         &["--bogus"],
+        &["--bind"],
+        &["--bind", "localhost"],
         &["--max-clients", "0"],
         &["--log-file"],
         &["--fsync", "always"],
         &["--log-file", "never-created", "--fsync", "sometimes"],
     ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_kv-server"))
+        let output = Command::new(env!("CARGO_BIN_EXE_cinderkv"))
             .args(args)
             .output()
             .unwrap();
@@ -178,10 +181,41 @@ fn bad_options_are_refused() {
 fn port_option_is_used_and_a_taken_port_is_an_error() {
     let server = Server::start();
     let port = server.addr.port().to_string();
-    let output = Command::new(env!("CARGO_BIN_EXE_kv-server"))
+    let output = Command::new(env!("CARGO_BIN_EXE_cinderkv"))
         .args(["--port", &port])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains(&format!("port {port}")));
+}
+
+/// 127.0.0.2 stands for "another address". The warning depends only on whether
+/// the address can be reached from outside.
+#[test]
+fn bind_option_is_used_and_warns_when_others_could_connect() {
+    for (address, reachable, warns) in [
+        ("127.0.0.1", &["127.0.0.1"][..], false),
+        ("127.0.0.2", &["127.0.0.2"], false),
+        ("0.0.0.0", &["127.0.0.1", "127.0.0.2"], true),
+    ] {
+        let errors = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("bind-{}-{address}", std::process::id()));
+        let file = std::fs::File::create(&errors).unwrap();
+        let server = Server::launch(
+            Command::new(common::PROGRAM)
+                .args(["--bind", address])
+                .stderr(file),
+        );
+        for ip in ["127.0.0.1", "127.0.0.2"] {
+            let connected = TcpStream::connect((ip, server.addr.port())).is_ok();
+            assert_eq!(
+                connected,
+                reachable.contains(&ip),
+                "bound to {address}, asked {ip}"
+            );
+        }
+        let text = std::fs::read_to_string(&errors).unwrap();
+        std::fs::remove_file(&errors).unwrap();
+        assert_eq!(text.contains("no password"), warns, "{address}: {text}");
+    }
 }

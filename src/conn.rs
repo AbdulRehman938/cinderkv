@@ -242,7 +242,7 @@ mod tests {
 
     fn hello_reply(start: &str, proto: u8) -> String {
         format!(
-            "{start}\r\n$6\r\nserver\r\n$10\r\nredisNinja\r\n$7\r\nversion\r\n$5\r\n0.1.0\r\n\
+            "{start}\r\n$6\r\nserver\r\n$8\r\nCinderKV\r\n$7\r\nversion\r\n$5\r\n0.1.0\r\n\
              $5\r\nproto\r\n:{proto}\r\n$2\r\nid\r\n:7\r\n$4\r\nmode\r\n$10\r\nstandalone\r\n\
              $4\r\nrole\r\n$6\r\nmaster\r\n$7\r\nmodules\r\n*0"
         )

@@ -15,4 +15,4 @@ mod store;
 pub mod table;
 
 /// The only place in the code where the working name appears.
-pub const DISPLAY_NAME: &str = "redisNinja";
+pub const DISPLAY_NAME: &str = "CinderKV";

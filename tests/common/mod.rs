@@ -23,7 +23,7 @@ pub fn words(line: &str) -> Vec<u8> {
     encode(&line.split(' ').collect::<Vec<_>>())
 }
 
-pub const PROGRAM: &str = env!("CARGO_BIN_EXE_kv-server");
+pub const PROGRAM: &str = env!("CARGO_BIN_EXE_cinderkv");
 
 /// Our real server program on a free port. It stops when the test ends.
 pub struct Server {

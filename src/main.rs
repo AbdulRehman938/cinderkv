@@ -1,17 +1,19 @@
 use std::env;
 use std::ffi::OsString;
-use std::net::{Ipv4Addr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use kv_server::DISPLAY_NAME;
-use kv_server::db::Db;
-use kv_server::log::Fsync;
-use kv_server::net::{Limits, Server};
+use cinderkv::DISPLAY_NAME;
+use cinderkv::db::Db;
+use cinderkv::log::Fsync;
+use cinderkv::net::{Limits, Server};
 
 const USAGE: &str = "\
-usage: kv-server [options]
+usage: cinderkv [options]
   --port PORT          default 6379; 0 picks a free one
+  --bind ADDRESS       default 127.0.0.1, which only this computer can reach.
+                       There is no password, so any other address is dangerous
   --max-clients N      default 10000
   --max-buffers BYTES  memory for all client buffers together, default 268435456
   --log-file PATH      save every change there; without it, data lives only in memory
@@ -19,7 +21,7 @@ usage: kv-server [options]
                        always (before the reply) or everysec (default)";
 
 struct Options {
-    port: u16,
+    address: SocketAddr,
     limits: Limits,
     log_file: Option<PathBuf>,
     fsync: Fsync,
@@ -44,7 +46,7 @@ fn main() -> ExitCode {
 
 fn read_options() -> Result<Options, String> {
     let mut options = Options {
-        port: 6379,
+        address: (Ipv4Addr::LOCALHOST, 6379).into(),
         limits: Limits::default(),
         log_file: None,
         fsync: Fsync::EverySecond,
@@ -63,7 +65,12 @@ fn read_options() -> Result<Options, String> {
             "--port" => {
                 let value = value()?;
                 let port = number(&value).and_then(|n| n.try_into().ok());
-                options.port = port.ok_or_else(|| bad(&value))?;
+                options.address.set_port(port.ok_or_else(|| bad(&value))?);
+            }
+            "--bind" => {
+                let value = value()?;
+                let ip: Option<IpAddr> = value.to_str().and_then(|v| v.parse().ok());
+                options.address.set_ip(ip.ok_or_else(|| bad(&value))?);
             }
             "--max-clients" => options.limits.max_clients = at_least_1(value()?)?,
             "--max-buffers" => options.limits.max_buffers = at_least_1(value()?)?,
@@ -94,15 +101,24 @@ fn number(value: &OsString) -> Option<usize> {
 }
 
 fn run(options: &Options) -> Result<(), String> {
-    let network = |error| format!("cannot serve on port {}: {error}", options.port);
-    // Only programs on this computer can connect: there is no password.
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, options.port)).map_err(network)?;
+    let network = |error| {
+        let (ip, port) = (options.address.ip(), options.address.port());
+        format!("cannot serve on address {ip}, port {port}: {error}")
+    };
+    let listener = TcpListener::bind(options.address).map_err(network)?;
     let address = listener.local_addr().map_err(network)?;
     let mut db = Db::default();
     if let Some(path) = &options.log_file {
         db.open_log(path, options.fsync)?;
     }
     let server = Server::new(listener, options.limits).map_err(network)?;
+    if !address.ip().is_loopback() {
+        eprintln!(
+            "WARNING: {} can be reached from outside this computer, and there is no password. \
+             Anyone who can connect can read, change and delete all data.",
+            address.ip()
+        );
+    }
     println!("{DISPLAY_NAME} listening on {address}");
     let result = server.run(&mut db).map_err(network);
     // Also after an error: whatever happened, keep the data.

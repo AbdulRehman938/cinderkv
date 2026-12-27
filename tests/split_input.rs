@@ -3,10 +3,10 @@
 
 mod common;
 
+use cinderkv::cmd::Db;
+use cinderkv::resp::{Parsed, Parser};
+use cinderkv::session::{Session, Step};
 use common::{encode, words};
-use kv_server::cmd::Db;
-use kv_server::resp::{Parsed, Parser};
-use kv_server::session::{Session, Step};
 use proptest::prelude::*;
 use proptest::test_runner::FileFailurePersistence;
 
