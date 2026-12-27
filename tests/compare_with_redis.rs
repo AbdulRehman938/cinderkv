@@ -227,6 +227,24 @@ const SAME_RAW: &[&[u8]] = &[
     b"*1\r\n$4\r\nPING\r\n*1\r\n$x\r\n*1\r\n$4\r\nPING\r\n",
 ];
 
+/// Several commands on one connection, because they depend on each other.
+/// Lines are separated by "/".
+const SAME_CONVERSATIONS: &[&str] = &[
+    "CLIENT GETNAME/CLIENT SETNAME me/client getname/CLIENT SETNAME a\nb/CLIENT GETNAME",
+    "CLIENT SETNAME me/CLIENT SETNAME /CLIENT GETNAME",
+    "CLIENT/CLIENT ID a/CLIENT GETNAME a/CLIENT SETNAME/CLIENT SETNAME a b/CLIENT NOPE/client nope a",
+    "CLIENT SETINFO/CLIENT SETINFO LIB-NAME/CLIENT SETINFO LIB-NAME x/CLIENT SETINFO lib-ver 1.0",
+    "CLIENT SETINFO LIB-NAME a\tb/CLIENT SETINFO LIB-VER \u{e9}/CLIENT SETINFO FOO x",
+    "CLIENT MAINT_NOTIFICATIONS ON moving-endpoint-type internal-ip",
+    "HELLO 4/HELLO 1/HELLO x/HELLO 03/HELLO -3/HELLO 9 BOGUS/GET none",
+    "HELLO 3 AUTH/HELLO 3 AUTH a/HELLO 3 SETNAME/HELLO 3 BOGUS/HELLO 3 SETNAME a\nb",
+    "HELLO 3 SETNAME a BOGUS/GET none/hello 3 setname",
+    "SELECT 0/SELECT -1/SELECT 16/SELECT x/SELECT 00/SELECT/SELECT 0 0/AUTH",
+    "INFO nosuch",
+    "PING/QUIT/PING",
+    "PING/quit a b/PING",
+];
+
 struct Different {
     why: &'static str,
     input: &'static [u8],
@@ -277,7 +295,67 @@ const DIFFERENT: &[Different] = &[
         ours: r"-ERR Protocol error: invalid multibulk length\r\n",
         redis: "",
     },
+    Different {
+        why: "there is one database; Redis has 16 by default",
+        input: b"*2\r\n$6\r\nSELECT\r\n$1\r\n1\r\n",
+        ours: r"-ERR DB index is out of range\r\n",
+        redis: r"+OK\r\n",
+    },
+    Different {
+        why: "AUTH is always refused; Redis accepts any password for its default user",
+        input: b"*3\r\n$4\r\nAUTH\r\n$7\r\ndefault\r\n$2\r\npw\r\n",
+        ours: r"-ERR AUTH is not supported: this server has no password\r\n",
+        redis: r"+OK\r\n",
+    },
+    Different {
+        why: "COMMAND is not supported: neither Node client sends it",
+        input: b"*2\r\n$7\r\nCOMMAND\r\n$5\r\nCOUNT\r\n",
+        ours: r"-ERR unknown command 'COMMAND', with args beginning with: 'COUNT' \r\n",
+        redis: r":316\r\n",
+    },
+    Different {
+        why: "CLIENT supports only ID, GETNAME, SETNAME and SETINFO",
+        input: b"*3\r\n$6\r\nCLIENT\r\n$8\r\nNO-EVICT\r\n$3\r\noff\r\n",
+        ours: r"-ERR unknown subcommand 'NO-EVICT'. Try CLIENT HELP.\r\n",
+        redis: r"+OK\r\n",
+    },
 ];
+
+/// Sends `HELLO <version>` first, and returns the reply to it and the replies
+/// to the rest.
+fn after_hello(addr: SocketAddr, version: &str, input: &[u8]) -> (String, Vec<u8>) {
+    let start = [
+        words(&format!("HELLO {version}")),
+        words("ECHO after-hello"),
+    ]
+    .concat();
+    let reply = exchange(addr, &[&start, input].concat());
+    let marker = b"$11\r\nafter-hello\r\n";
+    let at = reply
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .expect("HELLO was accepted");
+    (text(&reply[..at]), reply[at + marker.len()..].to_vec())
+}
+
+/// The HELLO reply without the parts that must differ: server name, version,
+/// connection id and the list of modules.
+fn common_part_of_hello(reply: &str) -> String {
+    let mut parts: Vec<&str> = reply.split(r"\r\n").collect();
+    let value_of = |parts: &[&str], key: &str| parts.iter().position(|p| *p == key).unwrap() + 1;
+    for key in ["server", "version"] {
+        let at = value_of(&parts, key);
+        parts[at] = "length";
+        parts[at + 1] = "value";
+    }
+    let at = value_of(&parts, "id");
+    assert!(parts[at].starts_with(':'));
+    parts[at] = "id";
+    let at = value_of(&parts, "modules");
+    assert!(parts[at].starts_with('*'));
+    parts.truncate(at);
+    parts.join(" ")
+}
 
 /// Random commands on few keys, so that they often hit existing ones.
 fn random_command() -> impl Strategy<Value = Vec<u8>> {
@@ -357,21 +435,70 @@ fn replies_match_redis_8_12_2() {
         );
     }
 
+    // HELLO itself: same type, same fields in the same order, same values.
+    for version in ["2", "3"] {
+        let (a, _) = after_hello(ours.addr, version, b"");
+        let (b, _) = after_hello(redis.addr, version, b"");
+        assert_eq!(
+            common_part_of_hello(&a),
+            common_part_of_hello(&b),
+            "HELLO {version}"
+        );
+    }
+    // Every command from the lists again, but now with RESP3 replies.
+    for line in SAME {
+        let input = words(line);
+        let (_, a) = after_hello(ours.addr, "3", &input);
+        let (_, b) = after_hello(redis.addr, "3", &input);
+        assert_eq!(
+            text(&a),
+            text(&b),
+            "ours (left) and Redis (right) differ in RESP3 for: {line}"
+        );
+    }
+    for lines in SAME_CONVERSATIONS {
+        let input: Vec<u8> = lines.split('/').flat_map(words).collect();
+        let (a, b) = (exchange(ours.addr, &input), exchange(redis.addr, &input));
+        assert_eq!(
+            text(&a),
+            text(&b),
+            "ours (left) and Redis (right) differ for: {lines}"
+        );
+        let (_, a) = after_hello(ours.addr, "3", &input);
+        let (_, b) = after_hello(redis.addr, "3", &input);
+        assert_eq!(
+            text(&a),
+            text(&b),
+            "ours (left) and Redis (right) differ in RESP3: {lines}"
+        );
+    }
+    // A password in HELLO: we refuse, Redis accepts any for its default user.
+    let input = words("HELLO 3 AUTH default pw");
+    assert_eq!(
+        text(&exchange(ours.addr, &input)),
+        r"-ERR AUTH is not supported: this server has no password\r\n"
+    );
+    assert!(exchange(redis.addr, &input).starts_with(b"%7\r\n"));
+
     // Random batches, each starting from an empty database.
     let batches = prop::collection::vec(random_command(), 1..40);
     TestRunner::new(ProptestConfig::with_cases(300))
-        .run(&batches, |commands| {
+        .run(&(batches, any::<bool>()), |(commands, resp3)| {
             let input = [words("FLUSHDB"), commands.concat()].concat();
-            let (a, b) = (exchange(ours.addr, &input), exchange(redis.addr, &input));
+            let version = if resp3 { "3" } else { "2" };
+            let (_, a) = after_hello(ours.addr, version, &input);
+            let (_, b) = after_hello(redis.addr, version, &input);
             prop_assert_eq!(text(&a), text(&b), "ours (left) and Redis (right) differ");
             Ok(())
         })
         .unwrap();
 
     println!(
-        "{} commands, {} raw inputs and 300 random batches identical; {} known differences",
+        "{} commands (RESP2 and RESP3), {} conversations (both), {} raw inputs and 300 random \
+         batches (mixed) identical; {} known differences",
         SAME.len(),
+        SAME_CONVERSATIONS.len(),
         SAME_RAW.len(),
-        DIFFERENT.len()
+        DIFFERENT.len() + 1
     );
 }
