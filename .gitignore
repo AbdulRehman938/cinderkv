@@ -6,3 +6,5 @@
 
 # Private notes, never published
 /docs/PLAN.md
+config.bat
+node_modules
