@@ -67,9 +67,9 @@ fn every_command_one_byte_at_a_time() {
 fn whole_script_one_byte_at_a_time_and_in_one_read() {
     let input: Vec<u8> = SCRIPT.iter().flat_map(|line| words(line)).collect();
     let expected = "+PONG\r\n$2\r\nhi\r\n$2\r\nhi\r\n+OK\r\n$-1\r\n+OK\r\n\
-        -ERR SET options EX and PX are not supported yet\r\n$1\r\n3\r\n$-1\r\n:4\r\n:3\r\n+OK\r\n\
+        +OK\r\n$1\r\n4\r\n$-1\r\n:5\r\n:4\r\n+OK\r\n\
         -ERR value is not an integer or out of range\r\n+OK\r\n\
-        *4\r\n$1\r\n3\r\n$-1\r\n$1\r\n1\r\n$1\r\n2\r\n:2\r\n:4\r\n:1\r\n+OK\r\n:0\r\n\
+        *4\r\n$1\r\n4\r\n$-1\r\n$1\r\n1\r\n$1\r\n2\r\n:2\r\n:4\r\n:1\r\n+OK\r\n:0\r\n\
         -ERR wrong number of arguments for 'get' command\r\n\
         -ERR unknown command 'NOPE', with args beginning with: 'x' \r\n";
     let (whole, closed) = replies([&input[..]]);

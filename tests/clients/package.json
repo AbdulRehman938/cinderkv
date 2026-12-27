@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "connect-redis": "11.0.0",
+    "express": "5.3.0",
+    "express-session": "1.19.0",
     "ioredis": "6.2.0",
     "redis": "6.4.0"
   }

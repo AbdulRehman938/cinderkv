@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { after, before, describe, test } from 'node:test';
+import { RedisStore } from 'connect-redis';
+import express from 'express';
+import session from 'express-session';
 import { Redis } from 'ioredis';
 import { createClient, RESP_TYPES } from 'redis';
 
@@ -24,7 +28,6 @@ async function startServer(port = 0) {
 
 const BINARY = Buffer.from([...Array(256).keys(), 13, 10, 0, 13, 10]);
 const NOT_INT = /value is not an integer or out of range/;
-const NO_EXPIRY = /EX and PX are not supported yet/;
 
 // Each adapter gives both libraries the same small interface.
 function nodeRedis(options) {
@@ -38,7 +41,8 @@ function nodeRedis(options) {
       set: (k, v) => client.set(k, v),
       setNx: (k, v) => client.set(k, v, { condition: 'NX' }),
       setXx: (k, v) => client.set(k, v, { condition: 'XX' }),
-      setEx: (k, v) => client.set(k, v, { expiration: { type: 'EX', value: 10 } }),
+      setEx: (k, v, n) => client.set(k, v, { expiration: { type: 'EX', value: n } }),
+      setPx: (k, v, n) => client.set(k, v, { expiration: { type: 'PX', value: n } }),
       getBinary: (k) => binary.get(k),
       mget: (...keys) => client.mGet(keys),
       mset: (object) => client.mSet(object),
@@ -53,6 +57,8 @@ function nodeRedis(options) {
       clientId: () => client.clientId(),
       setName: (name) => client.clientSetName(name),
       getName: () => client.clientGetName(),
+      pttl: (k) => client.pTTL(k),
+      pexpire: (k, n) => client.pExpire(k, n),
       dbsize: () => client.dbSize(),
       flushdb: () => client.flushDb(),
       close: () => client.close(),
@@ -69,7 +75,8 @@ function ioRedis(options) {
       set: (k, v) => client.set(k, v),
       setNx: (k, v) => client.set(k, v, 'NX'),
       setXx: (k, v) => client.set(k, v, 'XX'),
-      setEx: (k, v) => client.set(k, v, 'EX', 10),
+      setEx: (k, v, n) => client.set(k, v, 'EX', n),
+      setPx: (k, v, n) => client.set(k, v, 'PX', n),
       getBinary: (k) => client.getBuffer(k),
       mget: (...keys) => client.mget(...keys),
       mset: (object) => client.mset(object),
@@ -87,6 +94,8 @@ function ioRedis(options) {
       clientId: () => client.client('ID'),
       setName: (name) => client.client('SETNAME', name),
       getName: () => client.client('GETNAME'),
+      pttl: (k) => client.pttl(k),
+      pexpire: (k, n) => client.pexpire(k, n),
       dbsize: () => client.dbsize(),
       flushdb: () => client.flushdb(),
       close: () => client.quit(),
@@ -138,9 +147,21 @@ for (const [name, open, protocol] of CLIENTS) {
       assert.equal(await db.raw.get('k'), 'three');
     });
 
-    test('set with EX is refused, not ignored', async () => {
-      await assert.rejects(db.setEx('temp', 'x'), NO_EXPIRY);
-      assert.equal(await db.raw.get('temp'), null);
+    test('expiry times', async () => {
+      assert.equal(await db.setEx('temp', 'x', 100), 'OK');
+      assert.equal(await db.raw.ttl('temp'), 100);
+      assert.equal(await db.raw.expire('temp', 200, 'NX'), 0);
+      assert.equal(await db.raw.expire('temp', 200), 1);
+      assert.equal(await db.raw.ttl('temp'), 200);
+      assert.equal(await db.raw.persist('temp'), 1);
+      assert.equal(await db.raw.ttl('temp'), -1);
+      assert.equal(await db.pttl('missing'), -2);
+
+      assert.equal(await db.pexpire('temp', 50), 1);
+      assert.equal(await db.setPx('temp2', 'x', 50), 'OK');
+      assert.ok((await db.pttl('temp2')) <= 50);
+      await sleep(80);
+      assert.deepEqual(await db.mget('temp', 'temp2'), [null, null]);
     });
 
     test('incr and decr', async () => {
@@ -238,4 +259,50 @@ describe('options used when connecting', () => {
     assert.match(String(error), /AUTH is not supported/);
     client.disconnect();
   });
+});
+
+// A small website that counts the visits of each browser in its session.
+test('connect-redis 11.0.0: a session is saved, read and expires', async () => {
+  const server = await startServer();
+  const client = createClient({ url: `redis://127.0.0.1:${server.port}` });
+  await client.connect();
+  const app = express();
+  app.use(session({
+    store: new RedisStore({ client }),
+    secret: 'only for this test',
+    resave: false,
+    saveUninitialized: false,
+    cookie: { maxAge: 2000 },
+  }));
+  app.get('/', (request, response) => {
+    request.session.visits = (request.session.visits ?? 0) + 1;
+    response.send(String(request.session.visits));
+  });
+  const web = app.listen(0, '127.0.0.1');
+  try {
+    await once(web, 'listening');
+    const visit = async (cookie) => {
+      const headers = cookie ? { cookie } : {};
+      const response = await fetch(`http://127.0.0.1:${web.address().port}/`, { headers });
+      return [await response.text(), response.headers.get('set-cookie')?.split(';')[0]];
+    };
+    const [first, cookie] = await visit();
+    assert.equal(first, '1');
+    assert.equal((await visit(cookie))[0], '2');
+    assert.equal((await visit())[0], '1'); // another browser
+
+    const ids = decodeURIComponent(cookie).match(/=s:([^.]+)\./);
+    const key = `sess:${ids[1]}`;
+    assert.equal(JSON.parse(await client.get(key)).visits, 2);
+    const left = await client.pTTL(key);
+    assert.ok(left > 0 && left <= 2000, `${left} ms left`);
+
+    await sleep(left + 50);
+    assert.equal(await client.exists(key), 0);
+    assert.equal((await visit(cookie))[0], '1'); // the old session is gone
+  } finally {
+    web.close();
+    await client.close();
+    await server.stop();
+  }
 });
