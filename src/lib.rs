@@ -1,7 +1,7 @@
 //! A small in-memory data store that speaks the RESP2 protocol.
 //!
-//! `resp`, `cmd`, `conn`, `session`, `table` and `store` never touch sockets, so they can be tested
-//! alone. Only `net` knows about the network.
+//! Only `net` knows about the network, and only `log` about files. Everything else
+//! can be tested without either.
 
 pub mod cmd;
 pub mod conn;
