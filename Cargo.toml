@@ -8,6 +8,9 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
+# Memory straight from the system, so that it is really given back when keys
+# are deleted. Its anonymous maps need no unsafe code from us.
+memmap2 = "0.9.12"
 # Safe wrappers for epoll and the open-file limit.
 rustix = { version = "1.1.7", default-features = false, features = ["event", "process", "std"] }
 # Turns SIGTERM and SIGINT into something epoll can wait for. Without it, the
