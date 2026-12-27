@@ -127,7 +127,7 @@ With `--log-file`, every change is added to a file. After a restart the server r
 
 These results do **not** show that CinderKV is faster than Redis. It has far fewer features, so it does far less work per command, and most differences below are noise.
 
-**Conditions:** one laptop (Intel i5-8250U, 8 GB, WSL2, plugged in, Windows power plan "Balanced"), 2026-12-27. Each server had one CPU, and the client three others. 51 connections, 1 million keys, 64-byte values, memtier 2.6.2. The servers took turns, 10 seconds per test. All tables show the median, with the lowest and highest round in brackets.
+**Conditions:** one laptop (Intel i5-8250U, 16 GB RAM with about 8 GB for WSL2, plugged in, Windows power plan "Balanced"), 2026-12-27. Each server had one CPU, and the client three others. 51 connections, 1 million keys, 64-byte values, memtier 2.6.2. The servers took turns, 10 seconds per test. All tables show the median, with the lowest and highest round in brackets.
 
 ### Full speed, without a log
 
