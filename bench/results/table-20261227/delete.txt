@@ -1,0 +1,12 @@
+== ours
+empty                            2.4 MiB
+1000000 keys                    88.2 MiB
+90% deleted                     19.4 MiB
+FLUSHDB (took 0.9 ms)            7.7 MiB
+full, FLUSHDB (0.4 ms)           7.8 MiB
+== Redis 8.12.2
+empty                           25.2 MiB
+1000000 keys                   157.6 MiB
+90% deleted                    149.7 MiB
+FLUSHDB (took 125.5 ms)         27.0 MiB
+full, FLUSHDB (550.5 ms)        27.0 MiB

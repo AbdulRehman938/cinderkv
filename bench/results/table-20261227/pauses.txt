@@ -1,0 +1,9 @@
+Sun Dec 27 19:51:57 PKT 2026
+6.18.58.1-microsoft-standard-WSL2
+Mem:            7627        2216        3288          54        2337        5411
+ours     worst    of 3 runs, 5000000 inserts: average 1486 ns, p99.9 51.9 us, slowest 4051.2 us, over 1 ms: 3
+ours     repeated of 3 runs, 5000000 inserts: average 870 ns, p99.9 12.0 us, slowest 178.7 us, over 1 ms: 0
+hashmap  worst    of 3 runs, 5000000 inserts: average 1414 ns, p99.9 32.2 us, slowest 2043180.4 us, over 1 ms: 12
+hashmap  repeated of 3 runs, 5000000 inserts: average 918 ns, p99.9 1.1 us, slowest 1722939.0 us, over 1 ms: 9
+nothing  worst    of 3 runs, 5000000 inserts: average 969 ns, p99.9 24.4 us, slowest 16526.0 us, over 1 ms: 23
+nothing  repeated of 3 runs, 5000000 inserts: average 721 ns, p99.9 0.9 us, slowest 81.7 us, over 1 ms: 0

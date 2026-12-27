@@ -1,0 +1,3 @@
+boxes: 127.9 MiB, 134.1 bytes per key | insert 445 ns, get 550 ns | 127.9 MiB after deleting 90%
+index: 115.4 MiB, 121.0 bytes per key | insert 431 ns, get 724 ns | 115.4 MiB after deleting 90%
+cells: 84.9 MiB, 89.0 bytes per key | insert 403 ns, get 508 ns | 16.6 MiB after deleting 90%

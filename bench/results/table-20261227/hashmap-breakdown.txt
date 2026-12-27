@@ -1,0 +1,12 @@
+key bytes                                               13.2 MiB    13.9 bytes per key
+value bytes                                             61.0 MiB    64.0 bytes per key
+allocator overhead for keys                             17.3 MiB    18.1 bytes per key
+allocator overhead for values                           15.3 MiB    16.0 bytes per key
+unused capacity inside keys and values                   0.0 MiB     0.0 bytes per key
+table, measured                                         98.2 MiB   103.0 bytes per key
+  of which key and value headers of used slots          45.8 MiB    48.0 bytes per key
+  of which empty slots                                  50.2 MiB    52.7 bytes per key
+  of which control bytes                                 2.0 MiB     2.1 bytes per key
+total                                                  205.0 MiB   215.0 bytes per key
+slots: 2097152, used: 48%
+(program before any data)                                2.2 MiB     2.3 bytes per key
