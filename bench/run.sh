@@ -267,8 +267,10 @@ for round in $(seq "$ROUNDS"); do
     fi
     ask INFO >"$OUT/raw/round$round-$server-info.txt"
     # Memory with all keys loaded, as Linux sees it, so all servers are
-    # measured the same way. Process 1 in the container is the server.
-    memory=$(docker exec "$SERVER_NAME" awk '/^VmRSS:/ {print $2}' /proc/1/status)
+    # measured the same way. The server is by far the largest process in its
+    # container; it is not always process 1.
+    memory=$(docker exec "$SERVER_NAME" sh -c 'cat /proc/[0-9]*/status' |
+      awk '/^VmRSS:/ && $2 > max {max = $2} END {print max}')
     echo "$round,$server,$memory" >>"$OUT/memory.csv"
 
     for pipeline in $PIPELINES; do
