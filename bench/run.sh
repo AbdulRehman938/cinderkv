@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Compare Redis and Valkey on this machine.
+# Compare our server, Redis and Valkey on this machine.
 #
-#   bash bench/run.sh           real benchmark, about 10 minutes
-#   bash bench/run.sh --smoke   short trial, about 1 minute; proves the script
+#   bash bench/run.sh           real benchmark, about 15 minutes
+#   bash bench/run.sh --smoke   short trial, about 90 seconds; proves the script
 #                               works, but its numbers mean nothing
 #   bash bench/run.sh --value-size 1024
 #                               use 1 KB values instead of 64 bytes; can be
@@ -15,8 +15,8 @@
 #   3. measure SET and GET, without pipelining and with 16 commands at a time
 #   4. remove the container
 #
-# The servers take turns (Redis, Valkey, Redis, Valkey, ...). If the laptop
-# slows down from heat, both are affected, not just the one that ran last.
+# The servers take turns (ours, Redis, Valkey, ours, Redis, ...). If the laptop
+# slows down from heat, all are affected, not just the one that ran last.
 
 # Stop on the first error (-e), on an unset variable (-u), and when any part
 # of a pipeline fails (pipefail). A benchmark must never carry on half broken.
@@ -37,9 +37,12 @@ THREADS=3           # client threads, one per client CPU
 CONNS=17            # connections per thread: 3 x 17 = 51 in total
 
 MEMTIER_IMAGE=redislabs/memtier_benchmark:2.6.2
-SERVERS="redis valkey"
+SERVERS="ours redis valkey"
+OUR_IMAGE=kv-server-bench:local
+CLI_IMAGE=redis:8.12.2    # its redis-cli talks to all three servers
 image_of() {        # which image belongs to which server
   case "$1" in
+    ours)   echo "$OUR_IMAGE" ;;
     redis)  echo redis:8.12.2 ;;
     valkey) echo valkey/valkey:9.2.2 ;;
   esac
@@ -113,6 +116,12 @@ if [ -n "$OTHERS" ]; then
   echo "$OTHERS" >&2
 fi
 
+# Build our server the way users would, then put it into a container image. This
+# always happens, so the benchmark can never measure an old build.
+echo "Building our server ..."
+cargo build --release --quiet
+docker build --quiet -t "$OUR_IMAGE" -f bench/Dockerfile target/release >/dev/null
+
 # powercfg.exe is a Windows program that WSL can call. If it cannot be read,
 # say so instead of failing. tr removes the Windows line ending.
 power_plan() {
@@ -123,7 +132,7 @@ power_plan() {
 {
   echo "date:             $(date --iso-8601=seconds)"
   echo "mode:             $MODE"
-  echo "git commit:       $(git rev-parse --short HEAD 2>/dev/null || echo none)"
+  echo "git commit:       $(git describe --always --dirty 2>/dev/null || echo none)"
   echo "cpu:              $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)"
   echo "memory:           $(free -h | awk '/^Mem:/ {print $2 " total, " $7 " available"}')"
   echo "kernel:           $(uname -r)"
@@ -134,8 +143,9 @@ power_plan() {
   echo "settings:         rounds=$ROUNDS seconds=$TEST_SECONDS keys=$KEYS value=$VALUE_SIZE pipelines=$PIPELINES"
   echo "cpus:             server=$SERVER_CPU client=$CLIENT_CPUS, connections=$((THREADS * CONNS))"
   # A tag can be rebuilt under the same name. The digest is the exact image.
+  # Our own image was never downloaded, so it has only a local id.
   for image in $(for s in $SERVERS; do image_of "$s"; done) "$MEMTIER_IMAGE"; do
-    echo "image:            $image $(docker image inspect --format '{{index .RepoDigests 0}}' "$image")"
+    echo "image:            $image $(docker image inspect --format '{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}{{.Id}}{{end}}' "$image")"
   done
 } | tee "$OUT/environment.txt"
 
@@ -143,21 +153,26 @@ power_plan() {
 
 # Starts one server with nothing written to disk, then waits until it answers.
 start_server() {
-  local server=$1 try
+  local server=$1 try command
+  # Our server writes nothing to disk yet, so it needs no options.
+  if [ "$server" = ours ]; then command=(); else
+    command=("$server-server" --save '' --appendonly no)
+  fi
   docker run -d --name "$SERVER_NAME" --cpuset-cpus "$SERVER_CPU" \
-    "$(image_of "$server")" "$server-server" --save '' --appendonly no >/dev/null
-  for try in $(seq 50); do
-    if [ "$(ask "$server" PING 2>/dev/null)" = PONG ]; then return; fi
+    "$(image_of "$server")" "${command[@]}" >/dev/null
+  for try in $(seq 20); do
+    if [ "$(ask PING 2>/dev/null)" = PONG ]; then return; fi
     sleep 0.2
   done
-  echo "$server did not answer within 10 seconds" >&2
+  echo "$server did not start" >&2
   return 1
 }
 
-# Sends one command to the server, for example: ask redis DBSIZE
+# Sends one command to the running server, for example: ask DBSIZE
+# redis-cli runs in its own container, because our image does not contain it.
 ask() {
-  local server=$1; shift
-  docker exec "$SERVER_NAME" "$server-cli" "$@"
+  docker run --rm --name "$CLIENT_NAME" --cpuset-cpus "$CLIENT_CPUS" \
+    --network "container:$SERVER_NAME" "$CLI_IMAGE" redis-cli "$@"
 }
 
 # Runs the load generator. "--network container:" lets it share the server's
@@ -227,6 +242,7 @@ measure() {
 
 # --------------------------------------------------------------- main loop ---
 
+echo "round,server,rss_kib" >"$OUT/memory.csv"
 echo "round,server,op,pipeline,ops,p50_ms,p99_ms,p999_ms,server_cpu,client_cpu" >"$OUT/results.csv"
 
 for round in $(seq "$ROUNDS"); do
@@ -237,18 +253,23 @@ for round in $(seq "$ROUNDS"); do
     # Without this, GET would mostly measure "key not found", which is cheaper.
     memtier "$OUT/raw/round$round-$server-load" \
       --ratio=1:0 --key-pattern=P:P -n allkeys --pipeline=16
-    loaded=$(ask "$server" DBSIZE)
+    loaded=$(ask DBSIZE)
     if [ "$loaded" != "$KEYS" ]; then
       echo "$server holds $loaded keys, expected $KEYS" >&2
       exit 1
     fi
     # The stored values must have the size we asked for.
-    stored=$(ask "$server" STRLEN memtier-1)
+    # tr removes the line end that redis-cli adds; wc -c counts bytes.
+    stored=$(ask GET memtier-1 | tr -d '\n' | wc -c)
     if [ "$stored" != "$VALUE_SIZE" ]; then
       echo "$server stores $stored-byte values, expected $VALUE_SIZE" >&2
       exit 1
     fi
-    ask "$server" INFO >"$OUT/raw/round$round-$server-info.txt"
+    ask INFO >"$OUT/raw/round$round-$server-info.txt"
+    # Memory with all keys loaded, as Linux sees it, so all servers are
+    # measured the same way. Process 1 in the container is the server.
+    memory=$(docker exec "$SERVER_NAME" awk '/^VmRSS:/ {print $2}' /proc/1/status)
+    echo "$round,$server,$memory" >>"$OUT/memory.csv"
 
     for pipeline in $PIPELINES; do
       for op in SET GET; do
