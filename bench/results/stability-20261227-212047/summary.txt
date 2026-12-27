@@ -1,0 +1,13 @@
+date: 2026-12-27T21:36:03+05:00, 15 minutes, commit 391d684
+client exit code: 0
+Type         Ops/sec     Hits/sec   Misses/sec    Avg. Latency     p50 Latency     p99 Latency   p99.9 Latency       KB/sec 
+Totals      19901.90      3564.93      4395.76        14.82335         0.43900         5.79100        14.91100      4312.67 
+memory: first half 50.1 MiB, second half 49.4 MiB (-1.4%), lowest 49.1, highest 50.5
+open files: at most 60
+RESULT: memory is stable
+server exit code: 0
+keys before the restart: 49867, after: 49867
+log: 2485 MiB, loaded in at most 35 s
+note: ignore memtier's average latency. 51 connections x 900 s / 17.9 million requests
+      allow at most 2.6 ms, so 14.8 ms is a counting error of the client, probably
+      caused by reconnecting. The percentiles are plausible.
