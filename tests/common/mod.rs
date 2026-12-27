@@ -71,13 +71,16 @@ impl Server {
     /// Sends a signal such as "TERM", and returns the exit code.
     pub fn stop(&mut self, signal: &str) -> Option<i32> {
         let pid = self.pid().to_string();
-        assert!(
-            Command::new("kill")
-                .args(["-s", signal, &pid])
-                .status()
-                .unwrap()
-                .success()
-        );
+        let mut kill = if self.traced {
+            let mut kill = Command::new("pkill");
+            kill.args([&format!("-{signal}"), "-P", &pid]);
+            kill
+        } else {
+            let mut kill = Command::new("kill");
+            kill.args(["-s", signal, &pid]);
+            kill
+        };
+        assert!(kill.status().unwrap().success());
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline {
             if let Some(status) = self.child.try_wait().unwrap() {

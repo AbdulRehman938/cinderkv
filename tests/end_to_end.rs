@@ -157,6 +157,10 @@ fn bad_options_are_refused() {
         &["--port", "abc"],
         &["--port", "65536"],
         &["--bogus"],
+        &["--max-clients", "0"],
+        &["--log-file"],
+        &["--fsync", "always"],
+        &["--log-file", "never-created", "--fsync", "sometimes"],
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_kv-server"))
             .args(args)
