@@ -2,5 +2,13 @@
 name = "kv-server"
 version = "0.1.0"
 edition = "2024"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
 
 [dependencies]
+
+[dev-dependencies]
+# Random-input tests only; it is never part of the server.
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }

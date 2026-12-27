@@ -1,0 +1,9 @@
+//! A small in-memory data store that speaks the RESP2 protocol.
+//!
+//! `resp`, `cmd` and `session` never touch sockets, so they can be tested
+//! alone. Only `net` knows about the network.
+
+pub mod resp;
+
+/// The only place in the code where the working name appears.
+pub const DISPLAY_NAME: &str = "redisNinja";
