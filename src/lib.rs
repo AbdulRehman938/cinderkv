@@ -4,6 +4,7 @@
 //! alone. Only `net` knows about the network.
 
 pub mod cmd;
+pub mod net;
 pub mod resp;
 pub mod session;
 
