@@ -6,7 +6,7 @@ It is a **learning and hobby project, not for production**. If other people depe
 
 ## Try it
 
-You need Linux (or WSL2) with Git and Docker. The first build downloads a Rust compiler, so its time depends on your connection.
+You need Linux (or WSL2) with Git and Docker. The build itself takes less than a minute; the first time, Docker also downloads the Rust image.
 
 ```bash
 git clone https://github.com/AbdulRehman938/cinderkv.git
@@ -31,11 +31,11 @@ docker rm -f cinderkv
 docker volume rm cinderkv-data
 ```
 
-> **Never leave out `127.0.0.1:` in `-p`.** There is no password. Without it, everyone in your network can read and delete your data.
+> **Never leave out `127.0.0.1:` in `-p`.** There is no password. Without it, everyone in your network can read and delete your data. `docker logs cinderkv` always shows a warning about this, because inside its container the server cannot see how you published the port.
 
 ### Without Docker
 
-With [Rust](https://rustup.rs) 1.101 or newer and a C linker (`sudo apt install gcc` on Ubuntu):
+With [Rust](https://rustup.rs) 1.100 or newer and a C linker (`sudo apt install gcc` on Ubuntu):
 
 ```bash
 cargo run --release -- --log-file my-data.log
@@ -157,7 +157,7 @@ The automated tests send the same bytes to both servers and compare the replies.
 
 ## Run the tests
 
-You need Rust 1.101, Docker, Node.js 22, `redis-cli`, `strace`, `prlimit` and `pkill`. On Ubuntu:
+You need Rust (the project is tested with 1.101), Docker, Node.js 22, `redis-cli`, `strace`, `prlimit` and `pkill`. On Ubuntu:
 
 ```bash
 sudo apt install gcc redis-tools strace util-linux procps

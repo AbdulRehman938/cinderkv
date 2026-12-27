@@ -1,9 +1,7 @@
 # The CinderKV image for users. README.md shows how to run it.
 
 # ---- Build. Nothing of this part ends up in the final image. ----
-FROM rust:1-slim-trixie AS build
-# Exactly the version that the tests use.
-RUN rustup toolchain install 1.101.0 --profile minimal && rustup default 1.101.0
+FROM rust:1.100.1-slim-trixie AS build
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src

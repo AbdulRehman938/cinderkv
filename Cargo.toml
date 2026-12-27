@@ -2,7 +2,7 @@
 name = "cinderkv"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.101"
+rust-version = "1.100"
 description = "A small in-memory key-value server that understands the Redis protocol"
 license = "MIT"
 publish = false
