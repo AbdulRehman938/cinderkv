@@ -5,6 +5,9 @@
 #   bash bench/run.sh           real benchmark, about 10 minutes
 #   bash bench/run.sh --smoke   short trial, about 1 minute; proves the script
 #                               works, but its numbers mean nothing
+#   bash bench/run.sh --value-size 1024
+#                               use 1 KB values instead of 64 bytes; can be
+#                               combined with --smoke
 #
 # What it does, for each round and each server:
 #   1. start a fresh server container on CPU 0
@@ -24,7 +27,7 @@ set -euo pipefail
 ROUNDS=5            # how many times every test is repeated
 TEST_SECONDS=10     # length of one measurement
 KEYS=1000000        # number of different keys
-VALUE_SIZE=64       # bytes per value
+VALUE_SIZE=64       # bytes per value; change it with --value-size
 PIPELINES="1 16"    # commands sent before waiting for replies
 MODE=full
 
@@ -46,6 +49,12 @@ image_of() {        # which image belongs to which server
 while [ $# -gt 0 ]; do
   case "$1" in
     --smoke) MODE=smoke; ROUNDS=1; TEST_SECONDS=4; KEYS=100000 ;;
+    --value-size)
+      # Only 64 and 1024 are allowed, so results stay comparable with the plan.
+      case "${2:-}" in
+        64|1024) VALUE_SIZE=$2; shift ;;
+        *) echo "--value-size needs 64 or 1024" >&2; exit 2 ;;
+      esac ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -61,7 +70,7 @@ CLIENT_NAME="kvbench-$RUN_ID-client"
 CLIENT_JOB=""       # process number of the running client, when there is one
 
 cd "$(dirname "$0")/.."                 # work from the project folder
-OUT="bench/results/$MODE-$RUN_ID"
+OUT="bench/results/$MODE-${VALUE_SIZE}b-$RUN_ID"
 mkdir -p "$OUT/raw"
 
 # Removes only the two containers named above. -f also stops them; -v also
@@ -231,6 +240,12 @@ for round in $(seq "$ROUNDS"); do
     loaded=$(ask "$server" DBSIZE)
     if [ "$loaded" != "$KEYS" ]; then
       echo "$server holds $loaded keys, expected $KEYS" >&2
+      exit 1
+    fi
+    # The stored values must have the size we asked for.
+    stored=$(ask "$server" STRLEN memtier-1)
+    if [ "$stored" != "$VALUE_SIZE" ]; then
+      echo "$server stores $stored-byte values, expected $VALUE_SIZE" >&2
       exit 1
     fi
     ask "$server" INFO >"$OUT/raw/round$round-$server-info.txt"
