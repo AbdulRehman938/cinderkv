@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   0 secs]  3 threads 17 conns:      377072 ops,  378511 (avg:  378511) ops/sec, 39.67MB/sec (avg: 39.67MB/sec),  2.14 (avg:  2.14) msec latency[RUN #1 20%,   1 secs]  3 threads 17 conns:      720272 ops,  343068 (avg:  360753) ops/sec, 35.95MB/sec (avg: 37.81MB/sec),  2.37 (avg:  2.25) msec latency[RUN #1 30%,   2 secs]  3 threads 17 conns:     1246160 ops,  525715 (avg:  415815) ops/sec, 55.09MB/sec (avg: 43.58MB/sec),  1.54 (avg:  1.95) msec latency[RUN #1 40%,   3 secs]  3 threads 17 conns:     1733312 ops,  487056 (avg:  433642) ops/sec, 51.04MB/sec (avg: 45.44MB/sec),  1.67 (avg:  1.87) msec latency[RUN #1 50%,   4 secs]  3 threads 17 conns:     2261376 ops,  527842 (avg:  452499) ops/sec, 55.32MB/sec (avg: 47.42MB/sec),  1.54 (avg:  1.79) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:     2753840 ops,  492392 (avg:  459151) ops/sec, 51.60MB/sec (avg: 48.12MB/sec),  1.65 (avg:  1.77) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:     3125648 ops,  371746 (avg:  446659) ops/sec, 38.96MB/sec (avg: 46.81MB/sec),  2.18 (avg:  1.82) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:     3624416 ops,  498499 (avg:  453144) ops/sec, 52.24MB/sec (avg: 47.49MB/sec),  1.63 (avg:  1.79) msec latency[RUN #1 90%,   8 secs]  3 threads 17 conns:     4152602 ops,  528065 (avg:  461472) ops/sec, 55.34MB/sec (avg: 48.36MB/sec),  1.54 (avg:  1.76) msec latency[RUN #1 100%,   9 secs]  3 threads 17 conns:     4658928 ops,  506424 (avg:  465967) ops/sec, 53.07MB/sec (avg: 48.83MB/sec),  1.61 (avg:  1.74) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:     4661072 ops,  506424 (avg:  466082) ops/sec, 53.07MB/sec (avg: 48.84MB/sec),  1.61 (avg:  1.74) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   12.700s  (user 8.512s, sys 4.188s)
+  Wall time:        10.003s
+  Cores used:       1.270   (avg 42.3% across 3 worker threads)
+  Peak utilization: 137.2%

@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   0 secs]  3 threads 17 conns:      242208 ops,  243210 (avg:  243210) ops/sec, 25.49MB/sec (avg: 25.49MB/sec),  3.33 (avg:  3.33) msec latency[RUN #1 20%,   1 secs]  3 threads 17 conns:      619312 ops,  376955 (avg:  310233) ops/sec, 39.50MB/sec (avg: 32.51MB/sec),  2.16 (avg:  2.62) msec latency[RUN #1 30%,   2 secs]  3 threads 17 conns:     1077168 ops,  457620 (avg:  359440) ops/sec, 47.96MB/sec (avg: 37.67MB/sec),  1.77 (avg:  2.26) msec latency[RUN #1 40%,   3 secs]  3 threads 17 conns:     1541856 ops,  464603 (avg:  385756) ops/sec, 48.69MB/sec (avg: 40.43MB/sec),  1.75 (avg:  2.11) msec latency[RUN #1 50%,   4 secs]  3 threads 17 conns:     2077267 ops,  535288 (avg:  415686) ops/sec, 56.10MB/sec (avg: 43.56MB/sec),  1.52 (avg:  1.95) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:     2558384 ops,  481038 (avg:  426584) ops/sec, 50.41MB/sec (avg: 44.71MB/sec),  1.69 (avg:  1.90) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:     3005312 ops,  446836 (avg:  429479) ops/sec, 46.83MB/sec (avg: 45.01MB/sec),  1.82 (avg:  1.89) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:     3487344 ops,  481941 (avg:  436040) ops/sec, 50.51MB/sec (avg: 45.70MB/sec),  1.69 (avg:  1.86) msec latency[RUN #1 90%,   8 secs]  3 threads 17 conns:     4024064 ops,  538518 (avg:  447395) ops/sec, 56.44MB/sec (avg: 46.89MB/sec), 5379.02 (avg: 719.06) msec latency[RUN #1 100%,   9 secs]  3 threads 17 conns:     4563264 ops,  538898 (avg:  456555) ops/sec, 56.48MB/sec (avg: 47.85MB/sec),  1.51 (avg: 634.27) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:     4567856 ops,  538898 (avg:  456759) ops/sec, 56.48MB/sec (avg: 47.87MB/sec),  1.51 (avg: 633.63) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   12.631s  (user 8.463s, sys 4.169s)
+  Wall time:        10.004s
+  Cores used:       1.263   (avg 42.1% across 3 worker threads)
+  Peak utilization: 138.0%

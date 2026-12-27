@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   1 secs]  3 threads 17 conns:      338592 ops,  338202 (avg:  338202) ops/sec, 35.44MB/sec (avg: 35.44MB/sec),  2.38 (avg:  2.38) msec latency[RUN #1 20%,   2 secs]  3 threads 17 conns:      656880 ops,  318186 (avg:  328198) ops/sec, 33.35MB/sec (avg: 34.39MB/sec),  2.57 (avg:  2.47) msec latency[RUN #1 30%,   3 secs]  3 threads 17 conns:     1225168 ops,  568167 (avg:  408160) ops/sec, 59.54MB/sec (avg: 42.77MB/sec),  1.43 (avg:  1.99) msec latency[RUN #1 40%,   4 secs]  3 threads 17 conns:     1729584 ops,  504329 (avg:  432195) ops/sec, 52.85MB/sec (avg: 45.29MB/sec),  1.61 (avg:  1.88) msec latency[RUN #1 50%,   5 secs]  3 threads 17 conns:     2296528 ops,  566861 (avg:  459121) ops/sec, 59.41MB/sec (avg: 48.12MB/sec),  1.43 (avg:  1.77) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:     2778112 ops,  483176 (avg:  463118) ops/sec, 50.64MB/sec (avg: 48.53MB/sec), 6993.72 (avg: 1213.82) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:     3308288 ops,  530069 (avg:  472686) ops/sec, 55.55MB/sec (avg: 49.54MB/sec),  1.53 (avg: 1019.54) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:     3891280 ops,  582903 (avg:  486467) ops/sec, 61.09MB/sec (avg: 50.98MB/sec),  1.39 (avg: 867.00) msec latency[RUN #1 90%,   8 secs]  3 threads 17 conns:     4466976 ops,  575579 (avg:  496371) ops/sec, 60.32MB/sec (avg: 52.02MB/sec),  1.41 (avg: 755.45) msec latency[RUN #1 100%,   9 secs]  3 threads 17 conns:     4968272 ops,  501223 (avg:  496856) ops/sec, 52.53MB/sec (avg: 52.07MB/sec),  1.62 (avg: 679.39) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:     4969120 ops,  501223 (avg:  496867) ops/sec, 52.53MB/sec (avg: 52.07MB/sec),  1.62 (avg: 679.27) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   12.662s  (user 8.332s, sys 4.329s)
+  Wall time:        10.003s
+  Cores used:       1.266   (avg 42.2% across 3 worker threads)
+  Peak utilization: 143.3%

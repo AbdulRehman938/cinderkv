@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   1 secs]  3 threads 17 conns:       43363 ops,   43304 (avg:   43304) ops/sec, 4.54MB/sec (avg: 4.54MB/sec),  1.17 (avg:  1.17) msec latency[RUN #1 20%,   2 secs]  3 threads 17 conns:       91425 ops,   48051 (avg:   45676) ops/sec, 5.04MB/sec (avg: 4.79MB/sec),  1.06 (avg:  1.11) msec latency[RUN #1 30%,   3 secs]  3 threads 17 conns:      133894 ops,   42459 (avg:   44604) ops/sec, 4.45MB/sec (avg: 4.67MB/sec),  1.20 (avg:  1.14) msec latency[RUN #1 40%,   4 secs]  3 threads 17 conns:      205162 ops,   71253 (avg:   51264) ops/sec, 7.47MB/sec (avg: 5.37MB/sec),  0.71 (avg:  0.99) msec latency[RUN #1 50%,   4 secs]  3 threads 17 conns:      263499 ops,   58553 (avg:   52717) ops/sec, 6.14MB/sec (avg: 5.52MB/sec), 3755.66 (avg: 832.25) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:      303233 ops,   39724 (avg:   50551) ops/sec, 4.16MB/sec (avg: 5.30MB/sec),  1.28 (avg: 723.37) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:      357141 ops,   53894 (avg:   51028) ops/sec, 5.65MB/sec (avg: 5.35MB/sec),  0.94 (avg: 614.32) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:      410100 ops,   52949 (avg:   51269) ops/sec, 5.55MB/sec (avg: 5.37MB/sec),  0.96 (avg: 535.11) msec latency[RUN #1 90%,   8 secs]  3 threads 17 conns:      464598 ops,   54488 (avg:   51626) ops/sec, 5.71MB/sec (avg: 5.41MB/sec),  0.93 (avg: 472.45) msec latency[RUN #1 100%,   9 secs]  3 threads 17 conns:      529539 ops,   64940 (avg:   52958) ops/sec, 6.81MB/sec (avg: 5.55MB/sec),  0.78 (avg: 414.61) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:      529635 ops,   64940 (avg:   52960) ops/sec, 6.81MB/sec (avg: 5.55MB/sec),  0.78 (avg: 414.53) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   14.345s  (user 5.919s, sys 8.426s)
+  Wall time:        10.009s
+  Cores used:       1.433   (avg 47.7% across 3 worker threads)
+  Peak utilization: 155.7%

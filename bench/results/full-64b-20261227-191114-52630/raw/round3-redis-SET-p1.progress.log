@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   1 secs]  3 threads 17 conns:       50209 ops,   50161 (avg:   50161) ops/sec, 5.26MB/sec (avg: 5.26MB/sec),  1.01 (avg:  1.01) msec latency[RUN #1 20%,   1 secs]  3 threads 17 conns:      110346 ops,   60371 (avg:   55254) ops/sec, 6.33MB/sec (avg: 5.79MB/sec), 3643.25 (avg: 1985.98) msec latency[RUN #1 30%,   2 secs]  3 threads 17 conns:      172629 ops,   62247 (avg:   57588) ops/sec, 6.52MB/sec (avg: 6.04MB/sec),  0.82 (avg: 1269.75) msec latency[RUN #1 40%,   3 secs]  3 threads 17 conns:      214640 ops,   42003 (avg:   53689) ops/sec, 4.40MB/sec (avg: 5.63MB/sec),  1.21 (avg: 1021.46) msec latency[RUN #1 50%,   4 secs]  3 threads 17 conns:      265385 ops,   50730 (avg:   53097) ops/sec, 5.32MB/sec (avg: 5.56MB/sec),  1.00 (avg: 826.34) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:      320992 ops,   55592 (avg:   53513) ops/sec, 5.83MB/sec (avg: 5.61MB/sec),  0.91 (avg: 683.35) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:      383938 ops,   62933 (avg:   54859) ops/sec, 6.60MB/sec (avg: 5.75MB/sec),  0.81 (avg: 571.44) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:      448658 ops,   64706 (avg:   56090) ops/sec, 6.78MB/sec (avg: 5.88MB/sec),  0.79 (avg: 489.13) msec latency[RUN #1 90%,   8 secs]  3 threads 17 conns:      501827 ops,   53150 (avg:   55763) ops/sec, 5.57MB/sec (avg: 5.84MB/sec),  0.96 (avg: 437.40) msec latency[RUN #1 100%,   9 secs]  3 threads 17 conns:      550310 ops,   48477 (avg:   55035) ops/sec, 5.08MB/sec (avg: 5.77MB/sec),  1.05 (avg: 398.96) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:      550425 ops,   48477 (avg:   55039) ops/sec, 5.08MB/sec (avg: 5.77MB/sec),  1.05 (avg: 398.88) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   14.865s  (user 5.987s, sys 8.878s)
+  Wall time:        10.002s
+  Cores used:       1.486   (avg 49.5% across 3 worker threads)
+  Peak utilization: 158.3%

@@ -1,0 +1,11 @@
+Writing results to stdout
+[RUN #1] Preparing benchmark client...
+[RUN #1] Launching threads now...
+[RUN #1 10%,   0 secs]  3 threads 17 conns:      420880 ops,  422137 (avg:  422137) ops/sec, 42.23MB/sec (avg: 42.23MB/sec), 818.30 (avg: 818.30) msec latency[RUN #1 20%,   1 secs]  3 threads 17 conns:      930144 ops,  509022 (avg:  465655) ops/sec, 50.92MB/sec (avg: 46.58MB/sec),  1.59 (avg: 371.14) msec latency[RUN #1 30%,   2 secs]  3 threads 17 conns:     1382736 ops,  452486 (avg:  461261) ops/sec, 45.26MB/sec (avg: 46.14MB/sec),  1.79 (avg: 250.25) msec latency[RUN #1 40%,   3 secs]  3 threads 17 conns:     1865952 ops,  483117 (avg:  466729) ops/sec, 48.33MB/sec (avg: 46.69MB/sec),  1.68 (avg: 185.88) msec latency[RUN #1 50%,   4 secs]  3 threads 17 conns:     2341808 ops,  475773 (avg:  468539) ops/sec, 47.59MB/sec (avg: 46.87MB/sec),  1.71 (avg: 148.45) msec latency[RUN #1 60%,   5 secs]  3 threads 17 conns:     2948128 ops,  606226 (avg:  491497) ops/sec, 60.64MB/sec (avg: 49.16MB/sec),  1.34 (avg: 118.20) msec latency[RUN #1 70%,   6 secs]  3 threads 17 conns:     3342352 ops,  393925 (avg:  477545) ops/sec, 39.40MB/sec (avg: 47.77MB/sec),  2.06 (avg: 104.50) msec latency[RUN #1 80%,   7 secs]  3 threads 17 conns:     3914706 ops,  572259 (avg:  489388) ops/sec, 57.24MB/sec (avg: 48.95MB/sec),  1.42 (avg: 89.43) msec latency[RUN #1 90%,   8 secs]  3 threads 17 conns:     4495504 ops,  580694 (avg:  499535) ops/sec, 58.09MB/sec (avg: 49.97MB/sec),  1.40 (avg: 78.06) msec latency[RUN #1 100%,   9 secs]  3 threads 17 conns:     4881248 ops,  385684 (avg:  488148) ops/sec, 38.58MB/sec (avg: 48.83MB/sec),  2.10 (avg: 72.05) msec latency[RUN #1 100%,  10 secs]  0 threads 17 conns:     4882288 ops,  385684 (avg:  488183) ops/sec, 38.58MB/sec (avg: 48.83MB/sec),  2.10 (avg: 72.04) msec latency
+
+
+CPU Utilization Summary
+  Total CPU time:   13.358s  (user 8.590s, sys 4.768s)
+  Wall time:        10.003s
+  Cores used:       1.335   (avg 44.5% across 3 worker threads)
+  Peak utilization: 147.7%
