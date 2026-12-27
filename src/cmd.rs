@@ -1,9 +1,8 @@
 //! The commands and the data they work on. Nothing here knows about sockets.
 
-use std::collections::HashMap;
-
 use crate::conn;
 use crate::resp;
+use crate::table::Table;
 
 /// Largest `MGET` reply: 64 MiB. Without a limit, a tiny request that names one
 /// big key a million times would make the server build a reply of many
@@ -11,10 +10,17 @@ use crate::resp;
 pub const MAX_REPLY_LEN: usize = 64 * 1024 * 1024;
 
 /// All keys and values. Both are plain bytes, so any data is allowed.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Db {
-    // Phase 4 replaces this with our own table.
-    pub(crate) map: HashMap<Vec<u8>, Vec<u8>>,
+    pub(crate) map: Table,
+}
+
+impl Db {
+    /// Does a small part of the housekeeping that commands left behind.
+    /// `effort` limits it. Returns true if there is more to do.
+    pub fn tidy(&mut self, effort: usize) -> bool {
+        self.map.tidy(effort)
+    }
 }
 
 /// What the server remembers about one connection.
@@ -182,14 +188,14 @@ fn set(ctx: &mut Ctx, args: Args) {
         ctx.write_null();
         return;
     }
-    ctx.db.map.insert(args[1].to_vec(), args[2].to_vec());
+    ctx.db.map.insert(args[1], args[2]);
     resp::write_simple(ctx.out, "OK");
 }
 
 fn del(ctx: &mut Ctx, args: Args) {
     let removed = args[1..]
         .iter()
-        .filter(|&&key| ctx.db.map.remove(key).is_some())
+        .filter(|&&key| ctx.db.map.remove(key))
         .count();
     resp::write_int(ctx.out, removed as i64);
 }
@@ -225,9 +231,7 @@ fn add(ctx: &mut Ctx, key: &[u8], amount: i64) {
         resp::write_error(ctx.out, b"ERR increment or decrement would overflow");
         return;
     };
-    ctx.db
-        .map
-        .insert(key.to_vec(), sum.to_string().into_bytes());
+    ctx.db.map.insert(key, sum.to_string().as_bytes());
     resp::write_int(ctx.out, sum);
 }
 
@@ -235,7 +239,7 @@ fn mget(ctx: &mut Ctx, args: Args) {
     // 32 is more than the bytes around each value: "$<length>\r\n" and "\r\n".
     let size: usize = args[1..]
         .iter()
-        .map(|&key| 32 + ctx.db.map.get(key).map_or(0, Vec::len))
+        .map(|&key| 32 + ctx.db.map.get(key).map_or(0, <[u8]>::len))
         .sum();
     if size > MAX_REPLY_LEN {
         resp::write_error(ctx.out, b"ERR MGET reply would be larger than 64 MiB");
@@ -257,7 +261,7 @@ fn mset(ctx: &mut Ctx, args: Args) {
         return;
     }
     for [key, value] in pairs {
-        ctx.db.map.insert(key.to_vec(), value.to_vec());
+        ctx.db.map.insert(key, value);
     }
     resp::write_simple(ctx.out, "OK");
 }
@@ -278,7 +282,7 @@ fn flushdb(ctx: &mut Ctx, args: Args) {
         resp::write_error(ctx.out, b"ERR syntax error");
         return;
     }
-    ctx.db.map = HashMap::new(); // unlike clear(), this also frees the table
+    ctx.db.map.clear();
     resp::write_simple(ctx.out, "OK");
 }
 

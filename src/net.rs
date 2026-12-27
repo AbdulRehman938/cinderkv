@@ -7,7 +7,7 @@
 //! epoll is used "level-triggered": it keeps reporting a socket until its data
 //! has been handled, so a turn may stop early without losing anything.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::fd::OwnedFd;
@@ -35,6 +35,12 @@ const ACCEPTS_PER_TURN: usize = 64;
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// Open files kept free for everything that is not a client.
 const SPARE_FILES: u64 = 32;
+/// Housekeeping of the data: how much to do after each round of clients, and how
+/// much in each pause when nobody needs anything. The pause keeps the CPU mostly
+/// idle even while a lot of work is left.
+const TIDY_BUSY: usize = 16;
+const TIDY_IDLE: usize = 128;
+const TIDY_PAUSE: Duration = Duration::from_millis(1);
 /// Events taken from epoll at once.
 const EVENTS: usize = 256;
 
@@ -173,7 +179,7 @@ pub struct Server {
     /// Becomes readable when SIGTERM or SIGINT arrives.
     signals: UnixStream,
     limits: Limits,
-    clients: HashMap<u64, Connection>,
+    clients: BTreeMap<u64, Connection>,
     next_id: u64,
     /// Buffer memory of all clients together.
     buffers: usize,
@@ -213,7 +219,7 @@ impl Server {
             listener,
             signals,
             limits,
-            clients: HashMap::new(),
+            clients: BTreeMap::new(),
             next_id: FIRST_CLIENT,
             buffers: 0,
             queue: Vec::new(),
@@ -226,10 +232,11 @@ impl Server {
     pub fn run(mut self, db: &mut Db) -> io::Result<()> {
         let mut chunk = vec![0; READ_SIZE]; // shared: turns never overlap
         let mut events = Vec::with_capacity(EVENTS);
+        let mut untidy = false;
         loop {
             events.clear();
             let timeout = self
-                .wait_time()
+                .wait_time(untidy)
                 .map(|t| t.try_into().expect("a short time"));
             match epoll::wait(&self.epoll, spare_capacity(&mut events), timeout.as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
@@ -254,17 +261,23 @@ impl Server {
                 }
             }
             self.resume_accepting()?;
+
+            let idle = events.is_empty() && self.queue.is_empty();
+            untidy = db.tidy(if idle { TIDY_IDLE } else { TIDY_BUSY });
         }
     }
 
     /// How long epoll may wait. `None` means until something happens.
-    fn wait_time(&self) -> Option<Duration> {
+    fn wait_time(&self, untidy: bool) -> Option<Duration> {
         if !self.queue.is_empty() {
             return Some(Duration::ZERO);
         }
         // Rounded up, so that the pause is over when epoll returns.
-        self.accept_again_at
-            .map(|at| at.saturating_duration_since(Instant::now()) + Duration::from_millis(1))
+        let accept = self
+            .accept_again_at
+            .map(|at| at.saturating_duration_since(Instant::now()) + Duration::from_millis(1));
+        let tidy = untidy.then_some(TIDY_PAUSE);
+        accept.into_iter().chain(tidy).min()
     }
 
     /// Gives one client a turn and does what follows from it.
