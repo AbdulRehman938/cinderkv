@@ -4,7 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Encodes one command the way clients send it.
 pub fn encode<A: AsRef<[u8]>>(args: &[A]) -> Vec<u8> {
@@ -23,6 +23,8 @@ pub fn words(line: &str) -> Vec<u8> {
     encode(&line.split(' ').collect::<Vec<_>>())
 }
 
+pub const PROGRAM: &str = env!("CARGO_BIN_EXE_kv-server");
+
 /// Our real server program on a free port. It stops when the test ends.
 pub struct Server {
     child: Child,
@@ -31,7 +33,16 @@ pub struct Server {
 
 impl Server {
     pub fn start() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_kv-server"))
+        Self::start_with(&[])
+    }
+
+    pub fn start_with(options: &[&str]) -> Self {
+        Self::launch(Command::new(PROGRAM).args(options))
+    }
+
+    /// Starts the server through any command that ends up running it.
+    pub fn launch(command: &mut Command) -> Self {
+        let mut child = command
             .args(["--port", "0"])
             .stdout(Stdio::piped())
             .spawn()
@@ -45,6 +56,60 @@ impl Server {
             child,
             addr: addr.unwrap_or_else(|_| panic!("no address in {line:?}")),
         }
+    }
+}
+
+impl Server {
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// Sends a signal such as "TERM", and returns the exit code.
+    pub fn stop(&mut self, signal: &str) -> Option<i32> {
+        let pid = self.pid().to_string();
+        assert!(
+            Command::new("kill")
+                .args(["-s", signal, &pid])
+                .status()
+                .unwrap()
+                .success()
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status.code();
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the server ignored SIG{signal}");
+    }
+
+    /// Memory really used, in KiB.
+    pub fn memory_kib(&self) -> usize {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", self.pid())).unwrap();
+        let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
+        line.split_whitespace().nth(1).unwrap().parse().unwrap()
+    }
+
+    pub fn open_files(&self) -> usize {
+        std::fs::read_dir(format!("/proc/{}/fd", self.pid()))
+            .unwrap()
+            .count()
+    }
+
+    /// CPU time used so far, in clock ticks of 10 ms.
+    fn cpu_ticks(&self) -> u64 {
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.pid())).unwrap();
+        let fields: Vec<&str> = stat.rsplit(") ").next().unwrap().split(' ').collect();
+        fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap()
+    }
+
+    /// Fails if the server is busy although it has nothing to do.
+    pub fn assert_not_spinning(&self) {
+        let before = self.cpu_ticks();
+        std::thread::sleep(Duration::from_secs(1));
+        let used = self.cpu_ticks() - before;
+        assert!(used < 20, "used {used}% CPU while it had nothing to do");
     }
 }
 
@@ -62,6 +127,33 @@ pub fn connect(addr: SocketAddr) -> TcpStream {
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     stream
+}
+
+/// Sends one command on an open connection and checks the reply.
+pub fn ask(stream: &mut TcpStream, line: &str, want: &str) {
+    stream.write_all(&words(line)).unwrap();
+    expect(stream, want.as_bytes());
+}
+
+pub fn expect(stream: &mut TcpStream, want: &[u8]) {
+    let mut reply = vec![0; want.len()];
+    stream
+        .read_exact(&mut reply)
+        .expect("a reply within 10 seconds");
+    assert!(
+        reply == want,
+        "got {}",
+        reply[..reply.len().min(200)].escape_ascii()
+    );
+}
+
+/// Waits until something becomes true, for at most 5 seconds.
+pub fn eventually(what: &str, mut check: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !check() {
+        assert!(Instant::now() < deadline, "never happened: {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 const END: &[u8] = b"end-of-test-7f3a";
