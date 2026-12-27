@@ -33,7 +33,7 @@ TEST_SECONDS=10     # length of one measurement
 KEYS=1000000        # number of different keys
 VALUE_SIZE=64       # bytes per value; change it with --value-size
 PIPELINES="1 16"    # commands sent before waiting for replies
-FIXED_RATE=500      # requests per second for each connection, see below
+FIXED_RATE=400      # requests per second for each connection, see below
 LOG_ROUNDS=3        # rounds of the tests with a log on disk
 LOG_MODES="everysec always"
 MODE=full
@@ -42,7 +42,7 @@ SERVER_CPU=0        # CPU 1 shares a physical core with CPU 0, so it stays idle
 CLIENT_CPUS=2,4,6   # one virtual CPU on each of the other three physical cores
 THREADS=3           # client threads, one per client CPU
 CONNS=17            # connections per thread: 3 x 17 = 51 in total
-                    # so the fixed rate is 51 x 500 = 25,500 requests per second
+                    # so the fixed rate is 51 x 400 = 20,400 requests per second
 
 MEMTIER_IMAGE=redislabs/memtier_benchmark:2.6.2
 SERVERS="ours redis valkey"
