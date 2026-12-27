@@ -4,8 +4,10 @@
 //! while the server is off. A key whose time has come is removed when a command
 //! touches it, or else by `tidy`, which walks through the table in small steps.
 
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::log::{Fsync, Log};
 use crate::table::Table;
 
 /// The pause between two steps of housekeeping when nobody needs anything. It
@@ -21,6 +23,8 @@ pub struct Db {
     /// The current time. It stands still while a command runs, so one command
     /// never sees a key both before and after it expires.
     now: u64,
+    /// Every change goes here as well, if there is a log file.
+    log: Option<Log>,
 }
 
 /// Milliseconds since 1970.
@@ -82,20 +86,70 @@ impl Db {
     /// Adds or replaces a key. Its old expiry time is replaced as well.
     pub fn put(&mut self, key: &[u8], value: &[u8], expires: Option<u64>) {
         self.map.insert_until(key, value, expires);
+        if let Some(log) = &mut self.log {
+            log.put(key, value, expires);
+        }
     }
 
     /// Changes only the expiry time of a key that exists.
     pub fn set_expiry(&mut self, key: &[u8], expires: Option<u64>) {
         self.map.set_expires(key, expires);
+        if let Some(log) = &mut self.log {
+            log.set_expiry(key, expires);
+        }
     }
 
     /// Returns whether the key existed.
     pub fn delete(&mut self, key: &[u8]) -> bool {
-        self.map.remove(key)
+        let existed = self.map.remove(key);
+        if existed && let Some(log) = &mut self.log {
+            log.delete(key);
+        }
+        existed
     }
 
     pub fn clear(&mut self) {
         self.map.clear();
+        if let Some(log) = &mut self.log {
+            log.clear();
+        }
+    }
+
+    /// Loads a log file into this empty database, and from now on writes every
+    /// change there. The error is a text for the user.
+    pub fn open_log(&mut self, path: &Path, fsync: Fsync) -> Result<(), String> {
+        self.log = Some(Log::open(path, fsync, self)?);
+        Ok(())
+    }
+
+    /// Must be called after each command: its changes become one record.
+    pub fn end_command(&mut self, is_write: bool) {
+        if let Some(log) = &mut self.log {
+            log.end_record(is_write);
+        }
+    }
+
+    /// Number of write commands whose changes are not in the log file yet.
+    /// Until `save`, their replies must not be sent, and neither must replies
+    /// that show those changes to others.
+    pub fn unsaved_writes(&self) -> usize {
+        self.log.as_ref().map_or(0, Log::unsaved_writes)
+    }
+
+    /// Writes all changes to the log file. If this returns false, the writes
+    /// that were waiting must not be confirmed.
+    pub fn save(&mut self) -> bool {
+        self.log.as_mut().is_none_or(Log::save)
+    }
+
+    /// Why writes are refused, if they are.
+    pub fn log_failure(&self) -> Option<&str> {
+        self.log.as_ref().and_then(Log::failure)
+    }
+
+    /// Saves and flushes everything at the end of the program.
+    pub fn close_log(&mut self) -> Result<(), String> {
+        self.log.take().map_or(Ok(()), Log::close)
     }
 
     /// Does a small part of the housekeeping: resizing the table, freeing memory
@@ -105,7 +159,10 @@ impl Db {
         let busy = self.map.tidy(effort);
         for _ in 0..effort {
             match self.map.next_expired(self.now) {
-                Some(Some(key)) => drop(self.delete(&key)),
+                Some(Some(key)) => {
+                    self.delete(&key);
+                    self.end_command(false);
+                }
                 Some(None) => {}
                 None => break,
             }

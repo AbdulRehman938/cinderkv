@@ -46,6 +46,8 @@ pub(crate) type Args<'a> = &'a [&'a [u8]];
 
 struct Command {
     name: &'static str,
+    /// Changes data, so it is refused when the log file does not work.
+    write: bool,
     /// Allowed number of arguments, including the name.
     min_args: usize,
     max_args: usize,
@@ -56,29 +58,29 @@ const ANY: usize = usize::MAX;
 
 #[rustfmt::skip]
 const COMMANDS: &[Command] = &[
-    Command { name: "get",     min_args: 2, max_args: 2,   run: get },
-    Command { name: "set",     min_args: 3, max_args: ANY, run: set },
-    Command { name: "del",     min_args: 2, max_args: ANY, run: del },
-    Command { name: "exists",  min_args: 2, max_args: ANY, run: exists },
-    Command { name: "incr",    min_args: 2, max_args: 2,   run: incr },
-    Command { name: "decr",    min_args: 2, max_args: 2,   run: decr },
-    Command { name: "mget",    min_args: 2, max_args: ANY, run: mget },
-    Command { name: "mset",    min_args: 3, max_args: ANY, run: mset },
-    Command { name: "expire",  min_args: 3, max_args: ANY, run: expiry::expire },
-    Command { name: "pexpire", min_args: 3, max_args: ANY, run: expiry::pexpire },
-    Command { name: "ttl",     min_args: 2, max_args: 2,   run: expiry::ttl },
-    Command { name: "pttl",    min_args: 2, max_args: 2,   run: expiry::pttl },
-    Command { name: "persist", min_args: 2, max_args: 2,   run: expiry::persist },
-    Command { name: "ping",    min_args: 1, max_args: 2,   run: ping },
-    Command { name: "echo",    min_args: 2, max_args: 2,   run: echo },
-    Command { name: "dbsize",  min_args: 1, max_args: 1,   run: dbsize },
-    Command { name: "flushdb", min_args: 1, max_args: ANY, run: flushdb },
-    Command { name: "hello",   min_args: 1, max_args: ANY, run: conn::hello },
-    Command { name: "client",  min_args: 2, max_args: ANY, run: conn::client },
-    Command { name: "info",    min_args: 1, max_args: ANY, run: conn::info },
-    Command { name: "select",  min_args: 2, max_args: 2,   run: conn::select },
-    Command { name: "auth",    min_args: 2, max_args: 3,   run: conn::auth },
-    Command { name: "quit",    min_args: 1, max_args: ANY, run: conn::quit },
+    Command { name: "get",     write: false, min_args: 2, max_args: 2,   run: get },
+    Command { name: "set",     write: true,  min_args: 3, max_args: ANY, run: set },
+    Command { name: "del",     write: true,  min_args: 2, max_args: ANY, run: del },
+    Command { name: "exists",  write: false, min_args: 2, max_args: ANY, run: exists },
+    Command { name: "incr",    write: true,  min_args: 2, max_args: 2,   run: incr },
+    Command { name: "decr",    write: true,  min_args: 2, max_args: 2,   run: decr },
+    Command { name: "mget",    write: false, min_args: 2, max_args: ANY, run: mget },
+    Command { name: "mset",    write: true,  min_args: 3, max_args: ANY, run: mset },
+    Command { name: "expire",  write: true,  min_args: 3, max_args: ANY, run: expiry::expire },
+    Command { name: "pexpire", write: true,  min_args: 3, max_args: ANY, run: expiry::pexpire },
+    Command { name: "ttl",     write: false, min_args: 2, max_args: 2,   run: expiry::ttl },
+    Command { name: "pttl",    write: false, min_args: 2, max_args: 2,   run: expiry::pttl },
+    Command { name: "persist", write: true,  min_args: 2, max_args: 2,   run: expiry::persist },
+    Command { name: "ping",    write: false, min_args: 1, max_args: 2,   run: ping },
+    Command { name: "echo",    write: false, min_args: 2, max_args: 2,   run: echo },
+    Command { name: "dbsize",  write: false, min_args: 1, max_args: 1,   run: dbsize },
+    Command { name: "flushdb", write: true,  min_args: 1, max_args: ANY, run: flushdb },
+    Command { name: "hello",   write: false, min_args: 1, max_args: ANY, run: conn::hello },
+    Command { name: "client",  write: false, min_args: 2, max_args: ANY, run: conn::client },
+    Command { name: "info",    write: false, min_args: 1, max_args: ANY, run: conn::info },
+    Command { name: "select",  write: false, min_args: 2, max_args: 2,   run: conn::select },
+    Command { name: "auth",    write: false, min_args: 2, max_args: 3,   run: conn::auth },
+    Command { name: "quit",    write: false, min_args: 1, max_args: ANY, run: conn::quit },
 ];
 
 /// Runs one command and appends exactly one reply to `ctx.out`.
@@ -93,7 +95,20 @@ pub fn execute(ctx: &mut Ctx, args: Args) {
         Some(c) if args.len() < c.min_args || args.len() > c.max_args => {
             wrong_arg_count(c.name, ctx.out);
         }
-        Some(c) => (c.run)(ctx, args),
+        Some(c) => {
+            if c.write
+                && let Some(reason) = ctx.db.log_failure()
+            {
+                let message = format!(
+                    "ERR writes are refused because the log file failed ({reason}). \
+                     Solve the problem, then restart the server"
+                );
+                resp::write_error(ctx.out, message.as_bytes());
+                return;
+            }
+            (c.run)(ctx, args);
+            ctx.db.end_command(c.write);
+        }
     }
 }
 

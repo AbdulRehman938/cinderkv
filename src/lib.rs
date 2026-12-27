@@ -7,6 +7,7 @@ pub mod cmd;
 pub mod conn;
 pub mod db;
 pub mod expiry;
+pub mod log;
 pub mod net;
 pub mod resp;
 pub mod session;

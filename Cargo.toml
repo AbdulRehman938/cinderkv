@@ -8,6 +8,7 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
+crc32fast = "1.5.6"
 # Memory straight from the system, so that it is really given back when keys
 # are deleted. Its anonymous maps need no unsafe code from us.
 memmap2 = "0.9.12"

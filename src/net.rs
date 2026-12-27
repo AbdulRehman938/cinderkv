@@ -4,12 +4,17 @@
 //! *turn*: send what is waiting, read once, run the commands, send the replies.
 //! Then the next client has its turn. No socket call ever waits.
 //!
+//! With a log file, replies to writes wait until the end of the round. Then all
+//! changes of the round are saved together, and only after that the replies are
+//! sent. So one flush of the disk serves many clients.
+//!
 //! epoll is used "level-triggered": it keeps reporting a socket until its data
 //! has been handled, so a turn may stop early without losing anything.
 
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::ops::Range;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
@@ -20,6 +25,7 @@ use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use signal_hook::consts::{SIGINT, SIGTERM};
 
 use crate::db::{Db, system_time};
+use crate::resp;
 use crate::session::{Session, Step, release_unused};
 
 /// Bytes taken from a socket in one turn. This also limits how many small
@@ -41,6 +47,9 @@ const TIDY_BUSY: usize = 16;
 const TIDY_IDLE: usize = 128;
 /// Events taken from epoll at once.
 const EVENTS: usize = 256;
+/// The reply to a write that could not be saved. The data in memory has changed
+/// already, and part of the record may even be in the file.
+const NOT_SAVED: &[u8] = b"ERR this write may be lost, because the log file failed";
 
 // Names for the two epoll entries that are not clients. Client ids follow, and
 // are never used twice, so a late event cannot reach the wrong client.
@@ -72,6 +81,8 @@ struct Connection {
     /// Replies, of which the first `sent` bytes are already on their way.
     out: Vec<u8>,
     sent: usize,
+    /// Where in `out` the replies to writes are that are not saved yet.
+    unsaved: Vec<Range<usize>>,
     /// What epoll currently watches for this client.
     watching: EventFlags,
     /// The input may still hold complete commands.
@@ -88,6 +99,8 @@ enum After {
     Wait,
     /// Another turn soon, whatever the socket does.
     Again,
+    /// Its replies can be sent once the log is saved.
+    Save,
     Close,
 }
 
@@ -114,8 +127,16 @@ impl Connection {
 
         let mut produced = 0;
         while self.more_commands {
-            match self.session.step(db, &mut self.out) {
+            let (start, writes) = (self.out.len(), db.unsaved_writes());
+            let step = self.session.step(db, &mut self.out);
+            if db.unsaved_writes() > writes {
+                self.unsaved.push(start..self.out.len());
+            }
+            match step {
                 Step::Ran if self.out.len() >= FLUSH_SIZE => {
+                    if db.unsaved_writes() > 0 {
+                        return Ok(After::Save);
+                    }
                     produced += self.out.len();
                     if !self.flush()? {
                         return Ok(After::Wait);
@@ -133,11 +154,36 @@ impl Connection {
             }
         }
 
-        let all_sent = self.flush()?;
-        Ok(if self.closing && all_sent {
-            After::Close
-        } else {
-            After::Wait
+        // Also when the unsaved writes came from other clients: a reply could
+        // show their changes, which may still get lost.
+        if db.unsaved_writes() > 0 && !self.out.is_empty() {
+            return Ok(After::Save);
+        }
+        self.send_all()
+    }
+
+    /// Continues after `After::Save`. `saved` says whether saving worked.
+    fn after_save(&mut self, saved: bool) -> io::Result<After> {
+        let unsaved = std::mem::take(&mut self.unsaved);
+        if !saved {
+            let old = std::mem::take(&mut self.out);
+            let mut end = 0;
+            for reply in unsaved {
+                self.out.extend_from_slice(&old[end..reply.start]);
+                resp::write_error(&mut self.out, NOT_SAVED);
+                end = reply.end;
+            }
+            self.out.extend_from_slice(&old[end..]);
+        }
+        self.send_all()
+    }
+
+    fn send_all(&mut self) -> io::Result<After> {
+        Ok(match self.flush()? {
+            false => After::Wait,
+            true if self.closing => After::Close,
+            true if self.more_commands => After::Again,
+            true => After::Wait,
         })
     }
 
@@ -183,6 +229,8 @@ pub struct Server {
     buffers: usize,
     /// Clients that need a turn even if their socket reports nothing.
     queue: Vec<u64>,
+    /// Clients whose replies wait until the log is saved.
+    waiting: Vec<u64>,
     /// Set while no connections are accepted, because the system refused one.
     accept_again_at: Option<Instant>,
     /// The last attempt to accept failed. Used to report a problem only once.
@@ -221,6 +269,7 @@ impl Server {
             next_id: FIRST_CLIENT,
             buffers: 0,
             queue: Vec::new(),
+            waiting: Vec::new(),
             accept_again_at: None,
             accept_failed: false,
         })
@@ -231,6 +280,7 @@ impl Server {
         let mut chunk = vec![0; READ_SIZE]; // shared: turns never overlap
         let mut events = Vec::with_capacity(EVENTS);
         let mut tidy_after = None;
+        let mut stop = false;
         loop {
             events.clear();
             let timeout = self
@@ -252,7 +302,7 @@ impl Server {
                     LISTENER => self.accept_clients(),
                     SIGNAL => {
                         let _ = self.signals.read(&mut chunk);
-                        return Ok(());
+                        stop = true; // but finish this round
                     }
                     id if queue.contains(&id) => {}
                     id => self.serve(id, db, &mut chunk),
@@ -263,6 +313,17 @@ impl Server {
             let idle = events.is_empty() && self.queue.is_empty();
             db.set_time(system_time());
             tidy_after = db.tidy(if idle { TIDY_IDLE } else { TIDY_BUSY });
+
+            let saved = db.save();
+            for id in std::mem::take(&mut self.waiting) {
+                if let Some(client) = self.clients.get_mut(&id) {
+                    let after = client.after_save(saved).unwrap_or(After::Close);
+                    self.finish_turn(id, after);
+                }
+            }
+            if stop {
+                return Ok(());
+            }
         }
     }
 
@@ -278,7 +339,7 @@ impl Server {
         accept.into_iter().chain(tidy_after).min()
     }
 
-    /// Gives one client a turn and does what follows from it.
+    /// Gives one client a turn.
     fn serve(&mut self, id: u64, db: &mut Db, chunk: &mut [u8]) {
         // The client may have been disconnected after epoll reported it.
         let Some(client) = self.clients.get_mut(&id) else {
@@ -288,16 +349,26 @@ impl Server {
         db.set_time(system_time());
         // An error means the connection broke. That is normal; just close it.
         let after = client.turn(db, chunk).unwrap_or(After::Close);
+        self.finish_turn(id, after);
+    }
+
+    fn finish_turn(&mut self, id: u64, after: After) {
+        let Some(client) = self.clients.get_mut(&id) else {
+            return;
+        };
         match after {
             After::Close => return self.disconnect(id),
             After::Again => self.queue.push(id),
+            After::Save => self.waiting.push(id),
             After::Wait => {}
         }
 
         // Watch for one thing only: room to send if output is waiting, new
         // input otherwise. This is how reading stops for a client that does
         // not take its replies.
-        let wanted = if client.out.is_empty() {
+        let wanted = if matches!(after, After::Save) {
+            client.watching // decided after saving
+        } else if client.out.is_empty() {
             EventFlags::IN
         } else {
             EventFlags::OUT
@@ -401,6 +472,7 @@ impl Server {
             session: Session::new(id),
             out: Vec::new(),
             sent: 0,
+            unsaved: Vec::new(),
             watching: EventFlags::IN,
             more_commands: false,
             closing: false,
