@@ -1,0 +1,19 @@
+Sun Dec 27 20:41:33 PKT 2026
+log off, pipeline 1: SET: 24330.90 requests per second, p50=0.839 msec
+log off, pipeline 16: SET: 325485.53 requests per second, p50=1.511 msec
+log everysec, pipeline 1: SET: 23266.64 requests per second, p50=0.943 msec
+log everysec, pipeline 16: SET: 176221.80 requests per second, p50=3.359 msec
+log always, pipeline 1: SET: 3244.65 requests per second, p50=13.703 msec
+log always, pipeline 16: SET: 34549.77 requests per second, p50=19.951 msec
+== memory with 1M keys, log off
+empty                            2.6 MiB
+1000000 keys                    88.5 MiB
+90% deleted                     19.9 MiB
+FLUSHDB (took 0.5 ms)            6.0 MiB
+full, FLUSHDB (0.5 ms)           7.9 MiB
+== restart with 1M keys (one record per key)
+empty log: 15 ms
+log size: 102 MiB
+restart: 1407 ms, DBSIZE :1000000
+restart: 1305 ms, DBSIZE :1000000
+restart: 1185 ms, DBSIZE :1000000
