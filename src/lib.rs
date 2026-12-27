@@ -3,7 +3,9 @@
 //! `resp`, `cmd` and `session` never touch sockets, so they can be tested
 //! alone. Only `net` knows about the network.
 
+pub mod cmd;
 pub mod resp;
+pub mod session;
 
 /// The only place in the code where the working name appears.
 pub const DISPLAY_NAME: &str = "redisNinja";
