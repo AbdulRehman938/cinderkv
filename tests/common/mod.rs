@@ -28,6 +28,8 @@ pub const PROGRAM: &str = env!("CARGO_BIN_EXE_kv-server");
 /// Our real server program on a free port. It stops when the test ends.
 pub struct Server {
     child: Child,
+    /// The child is strace, and the server is strace's child.
+    traced: bool,
     pub addr: SocketAddr,
 }
 
@@ -42,6 +44,7 @@ impl Server {
 
     /// Starts the server through any command that ends up running it.
     pub fn launch(command: &mut Command) -> Self {
+        let traced = command.get_program() == "strace";
         let mut child = command
             .args(["--port", "0"])
             .stdout(Stdio::piped())
@@ -54,6 +57,7 @@ impl Server {
         let addr = line.trim().rsplit(' ').next().unwrap().parse();
         Self {
             child,
+            traced,
             addr: addr.unwrap_or_else(|_| panic!("no address in {line:?}")),
         }
     }
@@ -115,7 +119,15 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
+        if self.traced {
+            // Killing strace first would leave the server running. SIGKILL
+            // cannot get lost on its way, and strace ends when the server does.
+            let _ = Command::new("pkill")
+                .args(["-KILL", "-P", &self.pid().to_string()])
+                .status();
+        } else {
+            let _ = self.child.kill();
+        }
         let _ = self.child.wait();
     }
 }

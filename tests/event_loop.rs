@@ -252,10 +252,6 @@ fn replies_to_a_batch_are_sent_together() {
     };
     eventually("strace wrote its log", || sends() > 0);
     let sends = sends();
-    // The server is strace's child, so it has to be stopped first.
-    let _ = Command::new("pkill")
-        .args(["-P", &server.pid().to_string()])
-        .status();
     drop(server);
     std::fs::remove_file(&log).unwrap();
     assert!(sends <= 3, "500 replies took {sends} writes");
