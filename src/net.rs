@@ -19,7 +19,7 @@ use rustix::event::epoll::{self, EventData, EventFlags};
 use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use signal_hook::consts::{SIGINT, SIGTERM};
 
-use crate::cmd::Db;
+use crate::db::{Db, system_time};
 use crate::session::{Session, Step, release_unused};
 
 /// Bytes taken from a socket in one turn. This also limits how many small
@@ -36,11 +36,9 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// Open files kept free for everything that is not a client.
 const SPARE_FILES: u64 = 32;
 /// Housekeeping of the data: how much to do after each round of clients, and how
-/// much in each pause when nobody needs anything. The pause keeps the CPU mostly
-/// idle even while a lot of work is left.
+/// much in each pause when nobody needs anything.
 const TIDY_BUSY: usize = 16;
 const TIDY_IDLE: usize = 128;
-const TIDY_PAUSE: Duration = Duration::from_millis(1);
 /// Events taken from epoll at once.
 const EVENTS: usize = 256;
 
@@ -232,11 +230,11 @@ impl Server {
     pub fn run(mut self, db: &mut Db) -> io::Result<()> {
         let mut chunk = vec![0; READ_SIZE]; // shared: turns never overlap
         let mut events = Vec::with_capacity(EVENTS);
-        let mut untidy = false;
+        let mut tidy_after = None;
         loop {
             events.clear();
             let timeout = self
-                .wait_time(untidy)
+                .wait_time(tidy_after)
                 .map(|t| t.try_into().expect("a short time"));
             match epoll::wait(&self.epoll, spare_capacity(&mut events), timeout.as_ref()) {
                 Ok(_) | Err(rustix::io::Errno::INTR) => {}
@@ -263,12 +261,13 @@ impl Server {
             self.resume_accepting()?;
 
             let idle = events.is_empty() && self.queue.is_empty();
-            untidy = db.tidy(if idle { TIDY_IDLE } else { TIDY_BUSY });
+            db.set_time(system_time());
+            tidy_after = db.tidy(if idle { TIDY_IDLE } else { TIDY_BUSY });
         }
     }
 
     /// How long epoll may wait. `None` means until something happens.
-    fn wait_time(&self, untidy: bool) -> Option<Duration> {
+    fn wait_time(&self, tidy_after: Option<Duration>) -> Option<Duration> {
         if !self.queue.is_empty() {
             return Some(Duration::ZERO);
         }
@@ -276,8 +275,7 @@ impl Server {
         let accept = self
             .accept_again_at
             .map(|at| at.saturating_duration_since(Instant::now()) + Duration::from_millis(1));
-        let tidy = untidy.then_some(TIDY_PAUSE);
-        accept.into_iter().chain(tidy).min()
+        accept.into_iter().chain(tidy_after).min()
     }
 
     /// Gives one client a turn and does what follows from it.
@@ -287,6 +285,7 @@ impl Server {
             return;
         };
 
+        db.set_time(system_time());
         // An error means the connection broke. That is normal; just close it.
         let after = client.turn(db, chunk).unwrap_or(After::Close);
         match after {

@@ -1,27 +1,14 @@
 //! The commands and the data they work on. Nothing here knows about sockets.
 
 use crate::conn;
+pub use crate::db::Db;
+use crate::expiry::{self, NOT_INT, moment, write_invalid_time};
 use crate::resp;
-use crate::table::Table;
 
 /// Largest `MGET` reply: 64 MiB. Without a limit, a tiny request that names one
 /// big key a million times would make the server build a reply of many
 /// terabytes in memory.
 pub const MAX_REPLY_LEN: usize = 64 * 1024 * 1024;
-
-/// All keys and values. Both are plain bytes, so any data is allowed.
-#[derive(Default)]
-pub struct Db {
-    pub(crate) map: Table,
-}
-
-impl Db {
-    /// Does a small part of the housekeeping that commands left behind.
-    /// `effort` limits it. Returns true if there is more to do.
-    pub fn tidy(&mut self, effort: usize) -> bool {
-        self.map.tidy(effort)
-    }
-}
 
 /// What the server remembers about one connection.
 #[derive(Debug, Default)]
@@ -77,6 +64,11 @@ const COMMANDS: &[Command] = &[
     Command { name: "decr",    min_args: 2, max_args: 2,   run: decr },
     Command { name: "mget",    min_args: 2, max_args: ANY, run: mget },
     Command { name: "mset",    min_args: 3, max_args: ANY, run: mset },
+    Command { name: "expire",  min_args: 3, max_args: ANY, run: expiry::expire },
+    Command { name: "pexpire", min_args: 3, max_args: ANY, run: expiry::pexpire },
+    Command { name: "ttl",     min_args: 2, max_args: 2,   run: expiry::ttl },
+    Command { name: "pttl",    min_args: 2, max_args: 2,   run: expiry::pttl },
+    Command { name: "persist", min_args: 2, max_args: 2,   run: expiry::persist },
     Command { name: "ping",    min_args: 1, max_args: 2,   run: ping },
     Command { name: "echo",    min_args: 2, max_args: 2,   run: echo },
     Command { name: "dbsize",  min_args: 1, max_args: 1,   run: dbsize },
@@ -154,25 +146,30 @@ fn echo(ctx: &mut Ctx, args: Args) {
 }
 
 fn get(ctx: &mut Ctx, args: Args) {
-    match ctx.db.map.get(args[1]) {
+    match ctx.db.get(args[1]) {
         Some(value) => resp::write_bulk(ctx.out, value),
         None => ctx.write_null(),
     }
 }
 
-/// `SET key value [NX | XX]`. NX: only if the key is new. XX: only if it exists.
+/// `SET key value [NX | XX] [EX seconds | PX milliseconds]`. NX: only if the key
+/// is new. XX: only if it exists. Without EX or PX, an old expiry is cleared.
 fn set(ctx: &mut Ctx, args: Args) {
     let (mut nx, mut xx) = (false, false);
-    for option in &args[3..] {
-        if option.eq_ignore_ascii_case(b"NX") {
+    let mut expiry: Option<(&[u8], i64)> = None; // amount and unit in ms
+    let mut options = args[3..].iter();
+    while let Some(option) = options.next() {
+        let is = |name: &[u8]| option.eq_ignore_ascii_case(name);
+        let unit = if is(b"EX") { 1000 } else { 1 };
+        if is(b"NX") {
             nx = true;
-        } else if option.eq_ignore_ascii_case(b"XX") {
+        } else if is(b"XX") {
             xx = true;
-        } else if option.eq_ignore_ascii_case(b"EX") || option.eq_ignore_ascii_case(b"PX") {
-            // Phase 5 adds expiry. Ignoring the option would keep a key forever
-            // that the client expects to disappear.
-            resp::write_error(ctx.out, b"ERR SET options EX and PX are not supported yet");
-            return;
+        } else if (is(b"EX") || is(b"PX"))
+            && expiry.is_none_or(|(_, other)| other == unit)
+            && let Some(amount) = options.next()
+        {
+            expiry = Some((amount, unit));
         } else {
             resp::write_error(ctx.out, b"ERR syntax error");
             return;
@@ -183,19 +180,37 @@ fn set(ctx: &mut Ctx, args: Args) {
         return;
     }
 
-    let exists = ctx.db.map.contains_key(args[1]);
-    if (nx && exists) || (xx && !exists) {
-        ctx.write_null();
-        return;
+    let mut expires = None;
+    if let Some((amount, unit)) = expiry {
+        let Some(amount) = resp::parse_int(amount) else {
+            resp::write_error(ctx.out, NOT_INT);
+            return;
+        };
+        match moment(ctx.db.now(), amount, unit) {
+            Some(at) if amount > 0 => expires = Some(at as u64),
+            _ => {
+                write_invalid_time("set", ctx.out);
+                return;
+            }
+        }
     }
-    ctx.db.map.insert(args[1], args[2]);
+
+    if nx || xx {
+        let exists = ctx.db.contains(args[1]);
+        if (nx && exists) || (xx && !exists) {
+            ctx.write_null();
+            return;
+        }
+    }
+    ctx.db.put(args[1], args[2], expires);
     resp::write_simple(ctx.out, "OK");
 }
 
 fn del(ctx: &mut Ctx, args: Args) {
+    // An expired key is removed as well, but does not count.
     let removed = args[1..]
         .iter()
-        .filter(|&&key| ctx.db.map.remove(key))
+        .filter(|&&key| ctx.db.contains(key) && ctx.db.delete(key))
         .count();
     resp::write_int(ctx.out, removed as i64);
 }
@@ -204,7 +219,7 @@ fn del(ctx: &mut Ctx, args: Args) {
 fn exists(ctx: &mut Ctx, args: Args) {
     let found = args[1..]
         .iter()
-        .filter(|&&key| ctx.db.map.contains_key(key))
+        .filter(|&&key| ctx.db.contains(key))
         .count();
     resp::write_int(ctx.out, found as i64);
 }
@@ -217,21 +232,21 @@ fn decr(ctx: &mut Ctx, args: Args) {
     add(ctx, args[1], -1);
 }
 
-/// A missing key counts as 0. On any error the stored value stays as it was.
+/// A missing key counts as 0. An expiry time is kept. On any error the stored value stays as it was.
 fn add(ctx: &mut Ctx, key: &[u8], amount: i64) {
-    let current = match ctx.db.map.get(key) {
-        Some(value) => resp::parse_int(value),
-        None => Some(0),
+    let (current, expires) = match ctx.db.entry(key) {
+        Some((value, expires)) => (resp::parse_int(value), expires),
+        None => (Some(0), None),
     };
     let Some(current) = current else {
-        resp::write_error(ctx.out, b"ERR value is not an integer or out of range");
+        resp::write_error(ctx.out, NOT_INT);
         return;
     };
     let Some(sum) = current.checked_add(amount) else {
         resp::write_error(ctx.out, b"ERR increment or decrement would overflow");
         return;
     };
-    ctx.db.map.insert(key, sum.to_string().as_bytes());
+    ctx.db.put(key, sum.to_string().as_bytes(), expires);
     resp::write_int(ctx.out, sum);
 }
 
@@ -239,7 +254,7 @@ fn mget(ctx: &mut Ctx, args: Args) {
     // 32 is more than the bytes around each value: "$<length>\r\n" and "\r\n".
     let size: usize = args[1..]
         .iter()
-        .map(|&key| 32 + ctx.db.map.get(key).map_or(0, <[u8]>::len))
+        .map(|&key| 32 + ctx.db.get(key).map_or(0, <[u8]>::len))
         .sum();
     if size > MAX_REPLY_LEN {
         resp::write_error(ctx.out, b"ERR MGET reply would be larger than 64 MiB");
@@ -247,7 +262,7 @@ fn mget(ctx: &mut Ctx, args: Args) {
     }
     resp::write_array(ctx.out, args.len() - 1);
     for &key in &args[1..] {
-        match ctx.db.map.get(key) {
+        match ctx.db.get(key) {
             Some(value) => resp::write_bulk(ctx.out, value),
             None => ctx.write_null(),
         }
@@ -261,13 +276,13 @@ fn mset(ctx: &mut Ctx, args: Args) {
         return;
     }
     for [key, value] in pairs {
-        ctx.db.map.insert(key, value);
+        ctx.db.put(key, value, None);
     }
     resp::write_simple(ctx.out, "OK");
 }
 
 fn dbsize(ctx: &mut Ctx, _: Args) {
-    resp::write_int(ctx.out, ctx.db.map.len() as i64);
+    resp::write_int(ctx.out, ctx.db.len() as i64);
 }
 
 /// `FLUSHDB [ASYNC | SYNC]`. Both do the same here: with one thread there is
@@ -282,7 +297,7 @@ fn flushdb(ctx: &mut Ctx, args: Args) {
         resp::write_error(ctx.out, b"ERR syntax error");
         return;
     }
-    ctx.db.map.clear();
+    ctx.db.clear();
     resp::write_simple(ctx.out, "OK");
 }
 
@@ -360,13 +375,15 @@ mod tests {
     }
 
     #[test]
-    fn set_with_expiry_is_refused_and_stores_nothing() {
-        let error = "-ERR SET options EX and PX are not supported yet";
+    fn set_with_a_bad_expiry_stores_nothing() {
+        let invalid = "-ERR invalid expire time in 'set' command";
         check(&[
-            ("SET a 1 EX 10", error),
-            ("SET a 1 px 10", error),
-            ("SET a 1 NX EX 10", error),
-            ("SET a 1 EX", error),
+            ("SET a 1 EX", "-ERR syntax error"),
+            ("SET a 1 EX 10 PX 10", "-ERR syntax error"),
+            ("SET a 1 EX ten", NOT_INT),
+            ("SET a 1 EX 0", invalid),
+            ("SET a 1 px -5", invalid),
+            ("SET a 1 EX 9223372036854775807", invalid),
             ("EXISTS a", ":0"),
         ]);
     }

@@ -9,7 +9,7 @@ use super::*;
 impl<S: BuildHasher> Table<S> {
     /// Checks everything that must always be true inside the table.
     fn check(&self) {
-        let mut entries = 0;
+        let (mut entries, mut expiring) = (0, 0);
         let old = self.moving.as_ref().map(|m| (&m.buckets, m.next));
         for (buckets, first) in [Some((&self.buckets, 0)), old].into_iter().flatten() {
             let mut extra_used = 0;
@@ -24,6 +24,10 @@ impl<S: BuildHasher> Table<S> {
                     );
                     for slot in 0..used {
                         let place = bucket.places[slot];
+                        if let Some(at) = self.store.expires(place) {
+                            expiring += 1;
+                            assert!(self.search.is_some() || self.soonest <= at, "forgotten");
+                        }
                         let hash = self.hasher.hash_one(self.store.entry(place).0);
                         assert_eq!(tag(hash), bucket.tags[slot], "wrong tag");
                         assert_eq!(hash as usize & buckets.mask, main, "wrong bucket");
@@ -59,7 +63,7 @@ impl<S: BuildHasher> Table<S> {
                 "lost an extra bucket"
             );
         }
-        assert_eq!(entries, self.len);
+        assert_eq!((entries, expiring), (self.len, self.expiring));
         assert_eq!(self.store.count(), self.len, "store and table disagree");
     }
 
@@ -359,4 +363,62 @@ fn each_write_does_little_resize_work() {
         assert!(table.len() <= table.buckets.count() * GROW_ABOVE + 1);
     }
     assert!(resizes > 10);
+}
+
+/// Random expiry times on a random table, compared with HashMap: no key may
+/// disappear early, and none may be forgotten, also while the table resizes.
+#[test]
+fn searching_finds_every_expired_key_and_no_other() {
+    with_seeds(8, |seed| {
+        let mut random = Random(seed);
+        let mut table = Table::new(RandomState::new(), 1);
+        let mut model: HashMap<Vec<u8>, (Vec<u8>, Option<u64>)> = HashMap::new();
+        for now in 1..20_000 {
+            // Many new keys in one half of the time, few in the other.
+            for _ in 0..if now / 5000 % 2 == 0 { 3 } else { 1 } {
+                let mut key = random.below(8_000).to_string().into_bytes();
+                if key.len() == 1 {
+                    key.resize(150, b'k');
+                }
+                let expires = (random.below(4) > 0).then(|| now + 1 + random.below(3000) as u64);
+                match random.below(4) {
+                    0 => {
+                        table.set_expires(&key, expires);
+                        if let Some(entry) = model.get_mut(&key) {
+                            entry.1 = expires;
+                        }
+                    }
+                    1 => assert_eq!(table.remove(&key), model.remove(&key).is_some()),
+                    _ => {
+                        let value = value_of(&mut random);
+                        table.insert_until(&key, &value, expires);
+                        model.insert(key, (value, expires));
+                    }
+                }
+            }
+            table.tidy(1);
+            for _ in 0..8 {
+                if let Some(Some(key)) = table.next_expired(now) {
+                    let (_, expires) = model.remove(&key).expect("the key exists");
+                    assert!(expires.unwrap() <= now, "removed too early");
+                    assert!(table.remove(&key));
+                }
+            }
+            if now % 1000 == 0 {
+                table.check();
+            }
+        }
+        table.finish();
+        while table.next_expired(100_000).is_some_and(|key| {
+            key.is_none_or(|key| table.remove(&key) && model.remove(&key).is_some())
+        }) {
+            table.finish();
+        }
+        table.check();
+        model.retain(|_, (_, expires)| expires.is_none());
+        assert_eq!((table.len(), table.expiring()), (model.len(), 0));
+        for (key, (value, _)) in &model {
+            assert_eq!(table.get(key), Some(&value[..]));
+        }
+    });
 }

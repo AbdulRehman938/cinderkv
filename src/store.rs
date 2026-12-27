@@ -12,11 +12,12 @@
 //! What a cell holds:
 //!
 //! ```text
-//! [key length] [unused bytes at the end] [long key length: 4 bytes, if needed] key value
+//! [key length] [unused bytes at the end] [long key length: 4 bytes, if needed]
+//! [expiry time: 8 bytes, if any] key value
 //! ```
 //!
-//! The highest bit of the first byte is free. Phase 5 can use it to mark cells
-//! that also hold an expiry time, so that other keys pay nothing for expiry.
+//! The highest bit of the first byte says whether there is an expiry time. So
+//! keys without one pay nothing for it.
 
 use memmap2::MmapMut;
 
@@ -47,6 +48,8 @@ const MAX_CELL: usize = CELL_SIZES[CELL_SIZES.len() - 1];
 
 /// This key length means: the real length follows in 4 bytes.
 const LONG_KEY: usize = 127;
+/// Set in the first byte of a cell that holds an expiry time.
+const EXPIRES: u8 = 1 << 7;
 
 /// Where an entry is stored. It changes when the entry moves.
 pub(crate) type Place = u32;
@@ -84,9 +87,9 @@ impl Default for Store {
     }
 }
 
-fn entry_size(key: &[u8], value: &[u8]) -> usize {
+fn entry_size(key: &[u8], value: &[u8], expires: Option<u64>) -> usize {
     let header = if key.len() < LONG_KEY { 2 } else { 6 };
-    header + key.len() + value.len()
+    header + expires.map_or(0, |_| 8) + key.len() + value.len()
 }
 
 /// The smallest cell size that fits, or `None` for large entries.
@@ -96,36 +99,75 @@ fn class_for(size: usize) -> Option<usize> {
 }
 
 /// Writes an entry into a cell that is large enough.
-fn encode(cell: &mut [u8], key: &[u8], value: &[u8]) {
-    let size = entry_size(key, value);
+fn encode(cell: &mut [u8], key: &[u8], value: &[u8], expires: Option<u64>) {
+    let size = entry_size(key, value, expires);
     cell[1] = (cell.len() - size) as u8; // at most one step of CELL_SIZES
-    let key_start = if key.len() < LONG_KEY {
+    if key.len() < LONG_KEY {
         cell[0] = key.len() as u8;
-        2
     } else {
         cell[0] = LONG_KEY as u8;
         cell[2..6].copy_from_slice(&(key.len() as u32).to_le_bytes());
-        6
-    };
-    let value_start = key_start + key.len();
-    cell[key_start..value_start].copy_from_slice(key);
+    }
+    if let Some(at) = expires {
+        cell[0] |= EXPIRES;
+        let start = expiry_start(cell);
+        cell[start..start + 8].copy_from_slice(&at.to_le_bytes());
+    }
+    let value_start = size - value.len();
+    cell[value_start - key.len()..value_start].copy_from_slice(key);
     cell[value_start..size].copy_from_slice(value);
+}
+
+/// Where the expiry time is, or would be.
+fn expiry_start(cell: &[u8]) -> usize {
+    if cell[0] & !EXPIRES == LONG_KEY as u8 {
+        6
+    } else {
+        2
+    }
 }
 
 /// Splits a cell into its key and its value.
 fn decode(cell: &[u8]) -> (&[u8], &[u8]) {
     let end = cell.len() - cell[1] as usize;
-    if cell[0] as usize == LONG_KEY {
-        let len = u32::from_le_bytes([cell[2], cell[3], cell[4], cell[5]]);
-        cell[6..end].split_at(len as usize)
+    let mut start = expiry_start(cell);
+    let key_len = if start == 6 {
+        u32::from_le_bytes([cell[2], cell[3], cell[4], cell[5]]) as usize
     } else {
-        cell[2..end].split_at(cell[0] as usize)
+        (cell[0] & !EXPIRES) as usize
+    };
+    if cell[0] & EXPIRES != 0 {
+        start += 8;
     }
+    cell[start..end].split_at(key_len)
 }
 
 impl Store {
     pub fn entry(&self, place: Place) -> (&[u8], &[u8]) {
         decode(self.cell(place))
+    }
+
+    /// When the entry expires. `None` means never.
+    pub fn expires(&self, place: Place) -> Option<u64> {
+        let cell = self.cell(place);
+        if cell[0] & EXPIRES == 0 {
+            return None;
+        }
+        cell[expiry_start(cell)..]
+            .first_chunk()
+            .map(|&at| u64::from_le_bytes(at))
+    }
+
+    /// Changes the expiry time if the entry already has one. Otherwise there is
+    /// no room for it: changes nothing and returns false.
+    pub fn change_expiry(&mut self, place: Place, at: u64) -> bool {
+        let cell = self.cell_mut(place);
+        if cell[0] & EXPIRES == 0 {
+            return false;
+        }
+        let start = expiry_start(cell);
+        cell[start..start + 8].copy_from_slice(&at.to_le_bytes());
+        true
     }
 
     fn cell(&self, place: Place) -> &[u8] {
@@ -150,15 +192,15 @@ impl Store {
         &mut chunk.bytes[start..start + CELL_SIZES[chunk.class as usize]]
     }
 
-    pub fn add(&mut self, key: &[u8], value: &[u8]) -> Place {
-        let size = entry_size(key, value);
+    pub fn add(&mut self, key: &[u8], value: &[u8], expires: Option<u64>) -> Place {
+        let size = entry_size(key, value, expires);
         if let Some(place) = class_for(size).and_then(|class| self.add_cell(class)) {
-            encode(self.cell_mut(place), key, value);
+            encode(self.cell_mut(place), key, value, expires);
             return place;
         }
 
         let mut cell = vec![0; size].into_boxed_slice();
-        encode(&mut cell, key, value);
+        encode(&mut cell, key, value, expires);
         if self.large.last().is_none_or(|group| group.len() == GROUP) {
             self.large.push(Vec::with_capacity(GROUP));
         }
@@ -209,10 +251,16 @@ impl Store {
         (chunk * UNITS_PER_CHUNK + unit) as Place
     }
 
-    /// Replaces the value if the entry can stay where it is. Otherwise changes
+    /// Replaces the value and the expiry time if the entry can stay where it is. Otherwise changes
     /// nothing and returns false.
-    pub fn overwrite(&mut self, place: Place, key: &[u8], value: &[u8]) -> bool {
-        let size = entry_size(key, value);
+    pub fn overwrite(
+        &mut self,
+        place: Place,
+        key: &[u8],
+        value: &[u8],
+        expires: Option<u64>,
+    ) -> bool {
+        let size = entry_size(key, value, expires);
         let class = class_for(size);
         if place & LARGE == 0 {
             let chunk = self.chunks[place as usize / UNITS_PER_CHUNK].as_ref();
@@ -224,7 +272,7 @@ impl Store {
         } else if self.cell(place).len() != size {
             *self.large_mut(place) = vec![0; size].into_boxed_slice();
         }
-        encode(self.cell_mut(place), key, value);
+        encode(self.cell_mut(place), key, value, expires);
         true
     }
 
@@ -324,7 +372,7 @@ mod tests {
             for value_len in (0..600).chain([5_000, 300_000]) {
                 let key = vec![b'k'; key_len];
                 let value: Vec<u8> = (0..value_len).map(|n| n as u8).collect();
-                places.push((store.add(&key, &value), key, value));
+                places.push((store.add(&key, &value, None), key, value));
             }
         }
         for (place, key, value) in &places {
@@ -344,7 +392,7 @@ mod tests {
             let count = 20_000;
             let value = |n: usize| vec![n as u8; size];
             let mut place_of: Vec<Place> = (0..count)
-                .map(|n: usize| store.add(&n.to_le_bytes(), &value(n)))
+                .map(|n: usize| store.add(&n.to_le_bytes(), &value(n), None))
                 .collect();
             // Remove from the front; each time another entry moves.
             for n in 0..count {
@@ -372,7 +420,7 @@ mod tests {
             ..Store::default()
         };
         let places: Vec<Place> = (0..10_000u32)
-            .map(|n| store.add(&n.to_le_bytes(), &[7; 100]))
+            .map(|n| store.add(&n.to_le_bytes(), &[7; 100], None))
             .collect();
         assert!(places.iter().any(|p| p & LARGE != 0));
         for (n, &place) in places.iter().enumerate() {

@@ -146,10 +146,13 @@ fn is_plain_text(text: &[u8]) -> bool {
 
 /// `INFO [section ...]`. ioredis needs `loading:0` before it sends commands.
 pub fn info(ctx: &mut Ctx, args: Args) {
-    let keys = ctx.db.map.len();
+    let keys = ctx.db.len();
     let keyspace = match keys {
         0 => String::new(),
-        _ => format!("db0:keys={keys},expires=0,avg_ttl=0\r\n"),
+        _ => format!(
+            "db0:keys={keys},expires={},avg_ttl=0\r\n",
+            ctx.db.expiring()
+        ),
     };
     let server = format!(
         "server_name:{DISPLAY_NAME}\r\nserver_version:{}\r\nredis_mode:standalone\r\n\

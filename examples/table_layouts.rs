@@ -97,7 +97,7 @@ impl Layout for Index {
 impl Layout for Store {
     type Slot = u32;
     fn add(&mut self, key: &[u8], value: &[u8]) -> u32 {
-        Store::add(self, key, value)
+        Store::add(self, key, value, None)
     }
     fn entry<'a>(&'a self, slot: &'a u32) -> (&'a [u8], &'a [u8]) {
         Store::entry(self, *slot)
