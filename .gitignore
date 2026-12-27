@@ -3,3 +3,6 @@
 /tests/clients/node_modules/
 # The name used in README.md.
 /my-data.log
+
+# Private notes, never published
+/docs/PLAN.md
