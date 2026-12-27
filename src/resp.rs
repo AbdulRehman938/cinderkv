@@ -81,6 +81,11 @@ pub struct Parser {
 }
 
 impl Parser {
+    /// Bytes of memory held by the parser itself, not counting the input.
+    pub fn memory(&self) -> usize {
+        self.args.capacity() * size_of::<Range<usize>>()
+    }
+
     pub fn parse<'a>(&mut self, input: &'a [u8]) -> Parsed<'a> {
         match self.advance(input) {
             Ok(true) => {
@@ -229,6 +234,24 @@ pub fn write_null(out: &mut Vec<u8>) {
     out.extend_from_slice(b"$-1\r\n");
 }
 
+/// The RESP3 reply for "no such key".
+pub fn write_null_resp3(out: &mut Vec<u8>) {
+    out.extend_from_slice(b"_\r\n");
+}
+
+/// Starts a RESP3 map; the caller then writes `pairs` keys and values.
+pub fn write_map_resp3(out: &mut Vec<u8>, pairs: usize) {
+    write_header(out, b'%', pairs as i64);
+}
+
+/// RESP3 plain text: `=<length>\r\ntxt:<text>\r\n`
+pub fn write_text_resp3(out: &mut Vec<u8>, text: &str) {
+    write_header(out, b'=', text.len() as i64 + 4);
+    out.extend_from_slice(b"txt:");
+    out.extend_from_slice(text.as_bytes());
+    out.extend_from_slice(b"\r\n");
+}
+
 /// Starts an array; the caller then writes `len` replies.
 pub fn write_array(out: &mut Vec<u8>, len: usize) {
     write_header(out, b'*', len as i64);
@@ -242,6 +265,15 @@ fn write_header(out: &mut Vec<u8>, marker: u8, n: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resp3_replies() {
+        let mut out = Vec::new();
+        write_map_resp3(&mut out, 1);
+        write_null_resp3(&mut out);
+        write_text_resp3(&mut out, "hi");
+        assert_eq!(out, b"%1\r\n_\r\n=6\r\ntxt:hi\r\n");
+    }
 
     fn parse(input: &[u8]) -> Parsed<'_> {
         Parser::default().parse(input)

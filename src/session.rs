@@ -1,11 +1,20 @@
 //! One client's conversation, without the socket: bytes go in, replies come
 //! out. The network code only has to move bytes.
 
-use crate::cmd::{self, Db};
+use crate::cmd::{self, Client, Ctx, Db};
 use crate::resp::{self, Parsed, Parser};
 
-/// After a large command, an input buffer above this size is given back.
-const KEEP_CAPACITY: usize = 64 * 1024;
+/// A buffer keeps at most this much memory while it is (almost) empty. Small
+/// enough that thousands of idle clients stay cheap.
+const KEEP_CAPACITY: usize = 4 * 1024;
+
+/// Gives memory back once a buffer holds far less than it could.
+pub(crate) fn release_unused(buffer: &mut Vec<u8>) {
+    if buffer.capacity() > KEEP_CAPACITY && buffer.len() < buffer.capacity() / 4 {
+        // An empty buffer is freed completely.
+        buffer.shrink_to(if buffer.is_empty() { 0 } else { KEEP_CAPACITY });
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct Session {
@@ -13,6 +22,7 @@ pub struct Session {
     /// Input before this position belongs to commands that already ran.
     start: usize,
     parser: Parser,
+    client: Client,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -21,11 +31,27 @@ pub enum Step {
     Ran,
     /// Nothing complete is waiting: `feed` more bytes.
     NeedInput,
-    /// The input was broken. Send the output, then close the connection.
+    /// The input was broken, or the client sent `QUIT`. Send the output, then
+    /// close the connection.
     Close,
 }
 
 impl Session {
+    pub fn new(client_id: u64) -> Self {
+        Self {
+            client: Client {
+                id: client_id,
+                ..Client::default()
+            },
+            ..Self::default()
+        }
+    }
+
+    /// Bytes of memory held for input that is waiting.
+    pub fn memory(&self) -> usize {
+        self.input.capacity() + self.parser.memory()
+    }
+
     /// Adds bytes from the client. Call `step` until it returns `NeedInput`
     /// before feeding more; that is what keeps the buffer within
     /// `resp::MAX_COMMAND_LEN` plus the size of one read.
@@ -39,10 +65,21 @@ impl Session {
         match self.parser.parse(&self.input[self.start..]) {
             Parsed::Complete { args, used } => {
                 if !args.is_empty() {
-                    cmd::execute(db, &args, out);
+                    cmd::execute(
+                        &mut Ctx {
+                            db,
+                            client: &mut self.client,
+                            out,
+                        },
+                        &args,
+                    );
                 }
                 self.start += used;
-                Step::Ran
+                if self.client.quit {
+                    Step::Close
+                } else {
+                    Step::Ran
+                }
             }
             Parsed::Incomplete => {
                 self.discard_used_input();
@@ -60,9 +97,7 @@ impl Session {
     fn discard_used_input(&mut self) {
         self.input.drain(..self.start);
         self.start = 0;
-        if self.input.is_empty() && self.input.capacity() > KEEP_CAPACITY {
-            self.input = Vec::new();
-        }
+        release_unused(&mut self.input);
     }
 }
 

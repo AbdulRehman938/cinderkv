@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::conn;
 use crate::resp;
 
 /// Largest `MGET` reply: 64 MiB. Without a limit, a tiny request that names one
@@ -13,18 +14,49 @@ pub const MAX_REPLY_LEN: usize = 64 * 1024 * 1024;
 #[derive(Debug, Default)]
 pub struct Db {
     // Phase 4 replaces this with our own table.
-    map: HashMap<Vec<u8>, Vec<u8>>,
+    pub(crate) map: HashMap<Vec<u8>, Vec<u8>>,
+}
+
+/// What the server remembers about one connection.
+#[derive(Debug, Default)]
+pub struct Client {
+    pub id: u64,
+    /// True after `HELLO 3`: null, map and text replies then use RESP3.
+    pub resp3: bool,
+    /// Set with `CLIENT SETNAME`. Empty means no name.
+    pub name: Vec<u8>,
+    /// Set by `QUIT`: close the connection once the replies are sent.
+    pub quit: bool,
+}
+
+/// Everything a command may use: the data, the client that sent it, and the
+/// place where its reply goes.
+pub struct Ctx<'a> {
+    pub db: &'a mut Db,
+    pub client: &'a mut Client,
+    pub out: &'a mut Vec<u8>,
+}
+
+impl Ctx<'_> {
+    /// Writes "no such value" in the protocol the client chose.
+    pub(crate) fn write_null(&mut self) {
+        if self.client.resp3 {
+            resp::write_null_resp3(self.out);
+        } else {
+            resp::write_null(self.out);
+        }
+    }
 }
 
 /// The arguments of one command. `args[0]` is the command name.
-type Args<'a> = &'a [&'a [u8]];
+pub(crate) type Args<'a> = &'a [&'a [u8]];
 
 struct Command {
     name: &'static str,
     /// Allowed number of arguments, including the name.
     min_args: usize,
     max_args: usize,
-    run: fn(&mut Db, Args, &mut Vec<u8>),
+    run: fn(&mut Ctx, Args),
 }
 
 const ANY: usize = usize::MAX;
@@ -43,21 +75,27 @@ const COMMANDS: &[Command] = &[
     Command { name: "echo",    min_args: 2, max_args: 2,   run: echo },
     Command { name: "dbsize",  min_args: 1, max_args: 1,   run: dbsize },
     Command { name: "flushdb", min_args: 1, max_args: ANY, run: flushdb },
+    Command { name: "hello",   min_args: 1, max_args: ANY, run: conn::hello },
+    Command { name: "client",  min_args: 2, max_args: ANY, run: conn::client },
+    Command { name: "info",    min_args: 1, max_args: ANY, run: conn::info },
+    Command { name: "select",  min_args: 2, max_args: 2,   run: conn::select },
+    Command { name: "auth",    min_args: 2, max_args: 3,   run: conn::auth },
+    Command { name: "quit",    min_args: 1, max_args: ANY, run: conn::quit },
 ];
 
-/// Runs one command and appends exactly one reply to `out`.
+/// Runs one command and appends exactly one reply to `ctx.out`.
 /// `args` must not be empty.
-pub fn execute(db: &mut Db, args: Args, out: &mut Vec<u8>) {
+pub fn execute(ctx: &mut Ctx, args: Args) {
     let name = args[0];
     let found = COMMANDS
         .iter()
         .find(|c| c.name.as_bytes().eq_ignore_ascii_case(name));
     match found {
-        None => unknown_command(args, out),
+        None => unknown_command(args, ctx.out),
         Some(c) if args.len() < c.min_args || args.len() > c.max_args => {
-            wrong_arg_count(c.name, out);
+            wrong_arg_count(c.name, ctx.out);
         }
-        Some(c) => (c.run)(db, args, out),
+        Some(c) => (c.run)(ctx, args),
     }
 }
 
@@ -93,31 +131,31 @@ fn unknown_command(args: Args, out: &mut Vec<u8>) {
     resp::write_error(out, &message);
 }
 
-fn wrong_arg_count(name: &str, out: &mut Vec<u8>) {
+pub(crate) fn wrong_arg_count(name: &str, out: &mut Vec<u8>) {
     let message = format!("ERR wrong number of arguments for '{name}' command");
     resp::write_error(out, message.as_bytes());
 }
 
-fn ping(_: &mut Db, args: Args, out: &mut Vec<u8>) {
+fn ping(ctx: &mut Ctx, args: Args) {
     match args.get(1) {
-        Some(message) => resp::write_bulk(out, message),
-        None => resp::write_simple(out, "PONG"),
+        Some(message) => resp::write_bulk(ctx.out, message),
+        None => resp::write_simple(ctx.out, "PONG"),
     }
 }
 
-fn echo(_: &mut Db, args: Args, out: &mut Vec<u8>) {
-    resp::write_bulk(out, args[1]);
+fn echo(ctx: &mut Ctx, args: Args) {
+    resp::write_bulk(ctx.out, args[1]);
 }
 
-fn get(db: &mut Db, args: Args, out: &mut Vec<u8>) {
-    match db.map.get(args[1]) {
-        Some(value) => resp::write_bulk(out, value),
-        None => resp::write_null(out),
+fn get(ctx: &mut Ctx, args: Args) {
+    match ctx.db.map.get(args[1]) {
+        Some(value) => resp::write_bulk(ctx.out, value),
+        None => ctx.write_null(),
     }
 }
 
 /// `SET key value [NX | XX]`. NX: only if the key is new. XX: only if it exists.
-fn set(db: &mut Db, args: Args, out: &mut Vec<u8>) {
+fn set(ctx: &mut Ctx, args: Args) {
     let (mut nx, mut xx) = (false, false);
     for option in &args[3..] {
         if option.eq_ignore_ascii_case(b"NX") {
@@ -127,119 +165,121 @@ fn set(db: &mut Db, args: Args, out: &mut Vec<u8>) {
         } else if option.eq_ignore_ascii_case(b"EX") || option.eq_ignore_ascii_case(b"PX") {
             // Phase 5 adds expiry. Ignoring the option would keep a key forever
             // that the client expects to disappear.
-            resp::write_error(out, b"ERR SET options EX and PX are not supported yet");
+            resp::write_error(ctx.out, b"ERR SET options EX and PX are not supported yet");
             return;
         } else {
-            resp::write_error(out, b"ERR syntax error");
+            resp::write_error(ctx.out, b"ERR syntax error");
             return;
         }
     }
     if nx && xx {
-        resp::write_error(out, b"ERR syntax error");
+        resp::write_error(ctx.out, b"ERR syntax error");
         return;
     }
 
-    let exists = db.map.contains_key(args[1]);
+    let exists = ctx.db.map.contains_key(args[1]);
     if (nx && exists) || (xx && !exists) {
-        resp::write_null(out);
+        ctx.write_null();
         return;
     }
-    db.map.insert(args[1].to_vec(), args[2].to_vec());
-    resp::write_simple(out, "OK");
+    ctx.db.map.insert(args[1].to_vec(), args[2].to_vec());
+    resp::write_simple(ctx.out, "OK");
 }
 
-fn del(db: &mut Db, args: Args, out: &mut Vec<u8>) {
+fn del(ctx: &mut Ctx, args: Args) {
     let removed = args[1..]
         .iter()
-        .filter(|&&key| db.map.remove(key).is_some())
+        .filter(|&&key| ctx.db.map.remove(key).is_some())
         .count();
-    resp::write_int(out, removed as i64);
+    resp::write_int(ctx.out, removed as i64);
 }
 
 /// A key that is named twice counts twice, as in Redis.
-fn exists(db: &mut Db, args: Args, out: &mut Vec<u8>) {
+fn exists(ctx: &mut Ctx, args: Args) {
     let found = args[1..]
         .iter()
-        .filter(|&&key| db.map.contains_key(key))
+        .filter(|&&key| ctx.db.map.contains_key(key))
         .count();
-    resp::write_int(out, found as i64);
+    resp::write_int(ctx.out, found as i64);
 }
 
-fn incr(db: &mut Db, args: Args, out: &mut Vec<u8>) {
-    add(db, args[1], 1, out);
+fn incr(ctx: &mut Ctx, args: Args) {
+    add(ctx, args[1], 1);
 }
 
-fn decr(db: &mut Db, args: Args, out: &mut Vec<u8>) {
-    add(db, args[1], -1, out);
+fn decr(ctx: &mut Ctx, args: Args) {
+    add(ctx, args[1], -1);
 }
 
 /// A missing key counts as 0. On any error the stored value stays as it was.
-fn add(db: &mut Db, key: &[u8], amount: i64, out: &mut Vec<u8>) {
-    let current = match db.map.get(key) {
+fn add(ctx: &mut Ctx, key: &[u8], amount: i64) {
+    let current = match ctx.db.map.get(key) {
         Some(value) => resp::parse_int(value),
         None => Some(0),
     };
     let Some(current) = current else {
-        resp::write_error(out, b"ERR value is not an integer or out of range");
+        resp::write_error(ctx.out, b"ERR value is not an integer or out of range");
         return;
     };
     let Some(sum) = current.checked_add(amount) else {
-        resp::write_error(out, b"ERR increment or decrement would overflow");
+        resp::write_error(ctx.out, b"ERR increment or decrement would overflow");
         return;
     };
-    db.map.insert(key.to_vec(), sum.to_string().into_bytes());
-    resp::write_int(out, sum);
+    ctx.db
+        .map
+        .insert(key.to_vec(), sum.to_string().into_bytes());
+    resp::write_int(ctx.out, sum);
 }
 
-fn mget(db: &mut Db, args: Args, out: &mut Vec<u8>) {
+fn mget(ctx: &mut Ctx, args: Args) {
     // 32 is more than the bytes around each value: "$<length>\r\n" and "\r\n".
     let size: usize = args[1..]
         .iter()
-        .map(|&key| 32 + db.map.get(key).map_or(0, Vec::len))
+        .map(|&key| 32 + ctx.db.map.get(key).map_or(0, Vec::len))
         .sum();
     if size > MAX_REPLY_LEN {
-        resp::write_error(out, b"ERR MGET reply would be larger than 64 MiB");
+        resp::write_error(ctx.out, b"ERR MGET reply would be larger than 64 MiB");
         return;
     }
-    resp::write_array(out, args.len() - 1);
+    resp::write_array(ctx.out, args.len() - 1);
     for &key in &args[1..] {
-        match db.map.get(key) {
-            Some(value) => resp::write_bulk(out, value),
-            None => resp::write_null(out),
+        match ctx.db.map.get(key) {
+            Some(value) => resp::write_bulk(ctx.out, value),
+            None => ctx.write_null(),
         }
     }
 }
 
-fn mset(db: &mut Db, args: Args, out: &mut Vec<u8>) {
+fn mset(ctx: &mut Ctx, args: Args) {
     let (pairs, rest) = args[1..].as_chunks::<2>();
     if !rest.is_empty() {
-        wrong_arg_count("mset", out);
+        wrong_arg_count("mset", ctx.out);
         return;
     }
     for [key, value] in pairs {
-        db.map.insert(key.to_vec(), value.to_vec());
+        ctx.db.map.insert(key.to_vec(), value.to_vec());
     }
-    resp::write_simple(out, "OK");
+    resp::write_simple(ctx.out, "OK");
 }
 
-fn dbsize(db: &mut Db, _: Args, out: &mut Vec<u8>) {
-    resp::write_int(out, db.map.len() as i64);
+fn dbsize(ctx: &mut Ctx, _: Args) {
+    resp::write_int(ctx.out, ctx.db.map.len() as i64);
 }
 
 /// `FLUSHDB [ASYNC | SYNC]`. Both do the same here: with one thread there is
 /// nothing to do in the background.
-fn flushdb(db: &mut Db, args: Args, out: &mut Vec<u8>) {
+fn flushdb(ctx: &mut Ctx, args: Args) {
     let ok = match args[1..] {
         [] => true,
         [mode] => mode.eq_ignore_ascii_case(b"ASYNC") || mode.eq_ignore_ascii_case(b"SYNC"),
         _ => false,
     };
     if !ok {
-        resp::write_error(out, b"ERR syntax error");
+        resp::write_error(ctx.out, b"ERR syntax error");
         return;
     }
-    db.map = HashMap::new(); // unlike clear(), this also frees the table
-    resp::write_simple(out, "OK");
+    ctx.db.map = HashMap::new(); // unlike clear(), this also frees the table
+    resp::write_simple(ctx.out, "OK");
 }
 
 #[cfg(test)]
@@ -254,7 +294,15 @@ mod tests {
 
     fn run_bytes(db: &mut Db, args: &[&[u8]]) -> String {
         let mut out = Vec::new();
-        execute(db, args, &mut out);
+        let mut client = Client::default();
+        execute(
+            &mut Ctx {
+                db,
+                client: &mut client,
+                out: &mut out,
+            },
+            args,
+        );
         String::from_utf8(out).expect("reply is text")
     }
 
